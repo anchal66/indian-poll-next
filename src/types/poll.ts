@@ -38,6 +38,8 @@ export interface Poll {
   endsAt: number | null;
   /** Set when the creator closes the poll early. */
   closed: boolean;
+  /** The creator turned comments off (existing comments stay visible). */
+  commentsOff: boolean;
   category: string;
   tags: string[];
   /** Accent colour used on the poll page and share images. */

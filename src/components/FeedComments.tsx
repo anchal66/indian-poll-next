@@ -8,6 +8,8 @@ import type { Poll } from '../types/poll';
 import { COMMENT_MAX, checkCommentText, fetchCommentPreview, postComment, type PollComment } from '../services/commentService';
 import { isClosed, optionColor, optionLabel } from '../lib/pollUtils';
 import MoreText from './MoreText';
+import { profilePath } from '../lib/profileUtils';
+import { useMe, useProfile } from '../context/ProfileContext';
 
 interface Props {
   poll: Poll;
@@ -23,6 +25,8 @@ export interface FeedCommentsHandle {
 }
 
 const FeedComments = forwardRef<FeedCommentsHandle, Props>(({ poll, user, onSignIn, onError, onCount }, ref) => {
+  const { profile } = useProfile();
+  const me = useMe();
   const root = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLInputElement>(null);
   const [comments, setComments] = useState<PollComment[] | null>(null);
@@ -71,12 +75,12 @@ const FeedComments = forwardRef<FeedCommentsHandle, Props>(({ poll, user, onSign
     if (problem) return onError(problem);
     setPosting(true);
     try {
-      await postComment(poll.id, user, text);
+      await postComment(poll.id, user, text, { name: me.name, photo: me.photo, hideVote: profile?.privacy.hideVotes });
       const mine: PollComment = {
         id: `local-${Date.now()}`,
         uid: user.uid,
-        name: user.displayName || 'You',
-        photo: user.photoURL || '',
+        name: me.name,
+        photo: me.photo,
         text: text.trim(),
         choices: [],
         likes: 0,
@@ -138,13 +142,13 @@ const FeedComments = forwardRef<FeedCommentsHandle, Props>(({ poll, user, onSign
       )}
       {comments?.map((c) => (
         <Box key={c.id} display="flex" gap={1} mb={0.75} alignItems="flex-start">
-          <Avatar src={c.photo || undefined} alt="" sx={{ width: 24, height: 24, fontSize: 12, mt: 0.25 }}>
+          <Avatar component={Link} href={profilePath(c.uid)} aria-label={`${c.name}'s profile`} src={c.photo || undefined} alt="" sx={{ width: 24, height: 24, fontSize: 12, mt: 0.25 }}>
             {c.name[0]}
           </Avatar>
           <Box flex={1} minWidth={0}>
             {/* Name and side on one line, so the comment itself always shows. */}
             <Box display="flex" alignItems="center" minWidth={0}>
-              <Typography variant="body2" fontWeight={700} noWrap sx={{ minWidth: 0, flexShrink: 1 }}>
+              <Typography component={Link} href={profilePath(c.uid)} variant="body2" fontWeight={700} noWrap sx={{ minWidth: 0, flexShrink: 1, '&:hover': { textDecoration: 'underline' } }}>
                 {c.name}
               </Typography>
               {side(c)}
@@ -162,9 +166,14 @@ const FeedComments = forwardRef<FeedCommentsHandle, Props>(({ poll, user, onSign
         </Box>
       ))}
 
+      {poll.commentsOff ? (
+        <Typography variant="caption" color="text.secondary" display="block" mt={0.5}>
+          💬 Comments are turned off for this poll.
+        </Typography>
+      ) : (
       <Box component="form" onSubmit={send} display="flex" alignItems="center" gap={1} mt={0.5}>
-        <Avatar src={user?.photoURL || undefined} alt="" sx={{ width: 24, height: 24, fontSize: 12 }}>
-          {user?.displayName?.[0]}
+        <Avatar src={(user && me.photo) || undefined} alt="" sx={{ width: 24, height: 24, fontSize: 12 }}>
+          {user ? me.name[0] : null}
         </Avatar>
         <InputBase
           inputRef={input}
@@ -182,6 +191,7 @@ const FeedComments = forwardRef<FeedCommentsHandle, Props>(({ poll, user, onSign
           </ButtonBase>
         )}
       </Box>
+      )}
     </Box>
   );
 });

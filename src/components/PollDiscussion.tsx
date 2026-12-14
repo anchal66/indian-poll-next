@@ -18,6 +18,7 @@ import {
   Paper,
   Radio,
   RadioGroup,
+  Switch,
   TextField,
   ToggleButton,
   ToggleButtonGroup,
@@ -46,7 +47,10 @@ import {
   type PollComment,
   type ReportReason,
 } from '../services/commentService';
-import { getMyBallot } from '../services/pollService';
+import { getMyBallot, setCommentsOff } from '../services/pollService';
+import { useMe, useProfile } from '../context/ProfileContext';
+import { profilePath } from '../lib/profileUtils';
+import Link from 'next/link';
 import { useSnackbar } from '../context/SnackbarContext';
 
 interface Props {
@@ -65,6 +69,21 @@ type Sort = 'top' | 'new';
 const PAGE = 20;
 
 const PollDiscussion: React.FC<Props> = ({ poll, user, showSides, initialComments, onSignIn, voteVersion }) => {
+  const { profile } = useProfile();
+  const me = useMe();
+  const isCreator = !!user && user.uid === poll.creatorUid;
+  const [savingSwitch, setSavingSwitch] = useState(false);
+  const toggleComments = async (off: boolean) => {
+    setSavingSwitch(true);
+    try {
+      await setCommentsOff(poll.id, off);
+      showMessage(off ? 'Comments turned off' : 'Comments turned on', 'success');
+    } catch {
+      showMessage('Could not change that. Please try again.', 'error');
+    } finally {
+      setSavingSwitch(false);
+    }
+  };
   const { showMessage } = useSnackbar();
   const [comments, setComments] = useState<PollComment[]>(initialComments);
   const [sort, setSort] = useState<Sort>('top');
@@ -136,7 +155,7 @@ const PollDiscussion: React.FC<Props> = ({ poll, user, showSides, initialComment
     if (problem) return showMessage(problem, 'warning');
     setPosting(true);
     try {
-      await postComment(poll.id, user, text);
+      await postComment(poll.id, user, text, { name: me.name, photo: me.photo, hideVote: profile?.privacy.hideVotes });
       setText('');
       setSort('new');
       setSide('all');
@@ -196,14 +215,16 @@ const PollDiscussion: React.FC<Props> = ({ poll, user, showSides, initialComment
   const commentRow = (c: PollComment, compact = false) => {
     return (
       <Box key={c.id} id={`comment-${c.id}`} display="flex" gap={1.5} py={compact ? 0 : 2} sx={{ borderTop: compact ? 0 : '1px solid rgba(255,255,255,0.06)' }}>
-        <Avatar src={c.photo || undefined} alt="" sx={{ width: 36, height: 36, mt: 0.25 }}>
+        <Avatar component={Link} href={profilePath(c.uid)} aria-label={`${c.name}'s profile`} src={c.photo || undefined} alt="" sx={{ width: 36, height: 36, mt: 0.25 }}>
           {c.name[0]}
         </Avatar>
         <Box flex={1} minWidth={0}>
           <Box display="flex" alignItems="center" gap={0.75} flexWrap="wrap">
             {/* Name and time stay together; badges wrap after them. */}
             <Typography fontWeight={700} fontSize={14} sx={{ wordBreak: 'break-word' }}>
-              {c.name}
+              <Box component={Link} href={profilePath(c.uid)} sx={{ '&:hover': { textDecoration: 'underline' } }}>
+                {c.name}
+              </Box>
               {now && (
                 <Typography component="time" variant="caption" color="text.secondary" fontWeight={500} dateTime={new Date(c.createdAt).toISOString()} sx={{ whiteSpace: 'nowrap' }}>
                   {' · '}
@@ -270,6 +291,13 @@ const PollDiscussion: React.FC<Props> = ({ poll, user, showSides, initialComment
             </Typography>
           )}
         </Typography>
+        {isCreator && (
+          <FormControlLabel
+            sx={{ mr: 0, ml: 'auto' }}
+            control={<Switch size="small" checked={!poll.commentsOff} onChange={(e) => toggleComments(!e.target.checked)} disabled={savingSwitch} />}
+            label={<Typography variant="body2" color="text.secondary">Comments {poll.commentsOff ? 'off' : 'on'}</Typography>}
+          />
+        )}
         {comments.length > 1 && (
           <ToggleButtonGroup size="small" exclusive value={sort} onChange={(_, v) => v && setSort(v)}>
             <ToggleButton value="top">Top</ToggleButton>
@@ -301,11 +329,18 @@ const PollDiscussion: React.FC<Props> = ({ poll, user, showSides, initialComment
 
       {/* Composer */}
       <Box mt={3} display="flex" gap={1.5} alignItems="flex-start">
-        <Avatar src={user?.photoURL || undefined} alt="" sx={{ width: 36, height: 36, mt: 0.5 }}>
-          {user?.displayName?.[0]}
+        <Avatar src={(user && me.photo) || undefined} alt="" sx={{ width: 36, height: 36, mt: 0.5 }}>
+          {user ? me.name[0] : null}
         </Avatar>
         <Box flex={1}>
-          {user ? (
+          {poll.commentsOff ? (
+            <Box sx={{ p: 2, borderRadius: 3, border: '1px dashed rgba(255,255,255,0.15)' }}>
+              <Typography fontWeight={700}>Comments are turned off</Typography>
+              <Typography variant="body2" color="text.secondary">
+                {isCreator ? 'Only you can turn them back on, with the switch above.' : 'The creator of this poll turned off new comments.'}
+              </Typography>
+            </Box>
+          ) : user ? (
             <>
               <TextField
                 fullWidth
@@ -361,9 +396,11 @@ const PollDiscussion: React.FC<Props> = ({ poll, user, showSides, initialComment
       {/* Comments */}
       <Box mt={2}>
         {sorted.length === 0 ? (
+          poll.commentsOff && comments.length === 0 ? null : (
           <Typography color="text.secondary" textAlign="center" py={4}>
             {comments.length === 0 ? 'No comments yet. Start the conversation — what made you vote the way you did?' : 'No comments from this side yet.'}
           </Typography>
+          )
         ) : (
           sorted.slice(0, shown).map((c) => commentRow(c))
         )}

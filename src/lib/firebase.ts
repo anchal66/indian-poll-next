@@ -3,6 +3,7 @@ import { initializeApp, getApps, getApp } from 'firebase/app';
 import { getAuth, connectAuthEmulator, GoogleAuthProvider, signInWithCredential } from 'firebase/auth';
 import { getFirestore, initializeFirestore, connectFirestoreEmulator, type Firestore } from 'firebase/firestore';
 import { getStorage, connectStorageEmulator } from 'firebase/storage';
+import { getFunctions, connectFunctionsEmulator } from 'firebase/functions';
 
 // Firebase web config is public by design; values can be overridden with env vars.
 export const firebaseConfig = {
@@ -30,6 +31,8 @@ try {
   firestore = getFirestore(app); // already initialised (hot reload)
 }
 const storage = getStorage(app);
+// Account functions (delete account, download data) run next to the moderation functions, in Mumbai.
+const functions = getFunctions(app, 'asia-south1');
 
 // Connect once per process (Next.js hot reload re-evaluates modules).
 const g = globalThis as unknown as { __ivEmulatorConnected?: boolean };
@@ -38,6 +41,7 @@ if (USE_EMULATOR && !g.__ivEmulatorConnected) {
   connectAuthEmulator(auth, 'http://127.0.0.1:9099', { disableWarnings: true });
   connectFirestoreEmulator(firestore, '127.0.0.1', 8080);
   connectStorageEmulator(storage, '127.0.0.1', 9199);
+  connectFunctionsEmulator(functions, '127.0.0.1', 5001);
   // Emulator-only test hook: sign in a fake Google user without the popup, e.g. from devtools:
   //   __ivEmulatorSignIn('Test User')
   if (typeof window !== 'undefined') {
@@ -49,4 +53,4 @@ if (USE_EMULATOR && !g.__ivEmulatorConnected) {
   }
 }
 
-export { app, auth, firestore, storage };
+export { app, auth, firestore, storage, functions };

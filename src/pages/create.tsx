@@ -1,9 +1,11 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import Head from 'next/head';
 import { useRouter } from 'next/router';
 import Link from 'next/link';
 import {
   Alert,
+  FormControlLabel,
+  Switch,
   Autocomplete,
   Box,
   Button,
@@ -32,6 +34,7 @@ import RocketIcon from '@mui/icons-material/RocketLaunchOutlined';
 import AutoAwesomeIcon from '@mui/icons-material/AutoAwesome';
 import OpenInNewIcon from '@mui/icons-material/OpenInNew';
 import { useAuth } from '../services/authService';
+import { useMe, useProfile } from '../context/ProfileContext';
 import { createPoll, isPollUrlUnique } from '../services/pollService';
 import { requestAssist, type AssistResponse } from '../services/assistService';
 import { useSnackbar } from '../context/SnackbarContext';
@@ -63,7 +66,7 @@ const DEFAULT_DURATION = 30 * 86400e3;
 /** Firestore rules validate at most 12 options per vote. */
 const MAX_OPTIONS = 12;
 
-const RESERVED = ['create', 'mypolls', 'api', 'embed', 'explore', 'login', 'admin', '404', '500'];
+const RESERVED = ['create', 'mypolls', 'api', 'embed', 'explore', 'login', 'admin', '404', '500', 'u', 'settings', 'privacy', 'terms', 'guidelines', 'cookies', 'contact', 'about', 'help', 'legal'];
 
 const newOption = (): PollOption => ({ id: randomId(), text: '', votes: 0 });
 
@@ -86,8 +89,16 @@ const Section: React.FC<{ title: string; step: number; children: React.ReactNode
 
 const CreatePoll: React.FC = () => {
   const { user, loading, googleSignIn } = useAuth();
+  const { profile } = useProfile();
+  const me = useMe();
   const router = useRouter();
   const { showMessage } = useSnackbar();
+  const [commentsOff, setCommentsOff] = useState(false);
+  // Start from the user's default (Settings → Privacy), until they flip the switch themselves.
+  const commentsTouched = useRef(false);
+  useEffect(() => {
+    if (profile && !commentsTouched.current) setCommentsOff(profile.privacy.commentsOffByDefault);
+  }, [profile]);
 
   const [type, setType] = useState<PollType>('single');
   const [title, setTitle] = useState('');
@@ -163,6 +174,11 @@ const CreatePoll: React.FC = () => {
   const problems = useMemo(() => {
     const p: string[] = [];
     if (!title.trim()) p.push('Add a question.');
+    // Quick sense check (the moderation service does the real one): "hi", "test", "asdf"…
+    else if (title.trim().length < 10 || !/[\p{L}\p{M}\p{N}]{3,}/u.test(title) || /^(hi+|hello+|hey+|hii+|ok+|test(ing)?( \d+)?|asdf\w*|how (are|r) (you|u)( all| guys)?|good (morning|night|evening|afternoon)( all| guys)?|what'?s up|wassup)\b[\s!.?]*$/i.test(title.trim()))
+      p.push('Write a full question, so people know what they are voting on.');
+    const texts = options.map((o) => o.text.trim().toLowerCase()).filter(Boolean);
+    if (new Set(texts).size < texts.length) p.push('Every option needs to be different.');
     if (filledOptions.length < 2) p.push('Add at least two options.');
     if (needsImages && options.some((o) => !o.imageUrl)) p.push('Every option needs an image for this poll type.');
     if (options.some((o) => !o.text.trim() && !o.imageUrl)) p.push('Give every option some text, a picture, or both.');
@@ -223,6 +239,7 @@ const CreatePoll: React.FC = () => {
     url: slug,
     sharingMessage,
     creatorUid: user?.uid || '',
+    commentsOff,
     type,
     options: options.map((o, i) => ({ ...o, text: o.text || (o.imageUrl ? '' : `Option ${i + 1}`) })),
     imageUrl,
@@ -258,8 +275,9 @@ const CreatePoll: React.FC = () => {
         url: slug,
         sharingMessage: sharingMessage.trim() || `🗳️ ${title.trim()} — vote now on Indian Votes!`,
         creatorUid: user.uid,
-        creatorName: user.displayName || '',
-        creatorPhoto: user.photoURL || '',
+        creatorName: me.name,
+        creatorPhoto: me.photo,
+        commentsOff,
         type,
         options: options.map((o) => ({ id: o.id, text: o.text.trim(), votes: 0, ...(o.imageUrl ? { imageUrl: o.imageUrl } : {}) })),
         imageUrl,
@@ -562,6 +580,26 @@ const CreatePoll: React.FC = () => {
                 </Box>
               )}
             </Box>
+            <FormControlLabel
+              sx={{ mt: 1.5, alignItems: 'flex-start' }}
+              control={
+                <Switch
+                  checked={!commentsOff}
+                  onChange={(e) => {
+                    commentsTouched.current = true;
+                    setCommentsOff(!e.target.checked);
+                  }}
+                />
+              }
+              label={
+                <Box pt={0.75}>
+                  <Typography>Allow comments</Typography>
+                  <Typography variant="caption" color="text.secondary">
+                    People can discuss your poll. You can turn this off anytime from the poll page or My polls.
+                  </Typography>
+                </Box>
+              }
+            />
             <Typography fontWeight={600} mt={2} mb={1}>
               Accent colour
             </Typography>

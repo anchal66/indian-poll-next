@@ -81,6 +81,9 @@ export const getMyPolls = async (uid: string): Promise<Poll[]> => {
   return snapshot.docs.map((d) => normalizePoll(d.id, d.data())).sort((a, b) => b.createdAt - a.createdAt);
 };
 
+/** Creator only: turn the discussion on or off. */
+export const setCommentsOff = (pollId: string, off: boolean) => updateDoc(doc(firestore, 'polls', pollId), { commentsOff: off });
+
 export const setPollClosed = (pollId: string, closed: boolean) =>
   updateDoc(doc(firestore, 'polls', pollId), closed ? { closed: true } : { closed: false, endsAt: null });
 

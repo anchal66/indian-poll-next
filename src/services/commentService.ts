@@ -123,19 +123,25 @@ export function checkCommentText(text: string): string | null {
 
 let lastPostAt = 0;
 
-export async function postComment(pollId: string, user: User, text: string): Promise<void> {
+/** `as`: the name and photo to show (from the profile), and whether to hide the author's vote. */
+export async function postComment(
+  pollId: string,
+  user: User,
+  text: string,
+  as: { name: string; photo: string; hideVote?: boolean },
+): Promise<void> {
   const problem = checkCommentText(text);
   if (problem) throw new Error(problem);
   const wait = lastPostAt + COOLDOWN_MS - Date.now();
   if (wait > 0) throw new Error(`Please wait ${Math.ceil(wait / 1000)}s before commenting again.`);
 
-  const choices = (await getMyBallot(pollId, user.uid)) || [];
+  const choices = as.hideVote ? [] : (await getMyBallot(pollId, user.uid)) || [];
   const batch = writeBatch(firestore);
   batch.set(doc(firestore, 'rate', user.uid), { lastCommentAt: serverTimestamp() });
   batch.set(doc(commentsCol(pollId)), {
     uid: user.uid,
-    name: (user.displayName || 'Someone').slice(0, 80),
-    photo: (user.photoURL || '').slice(0, 600),
+    name: (as.name || 'Someone').slice(0, 80),
+    photo: (as.photo || '').slice(0, 600),
     text: text.trim(),
     choices,
     likes: 0,

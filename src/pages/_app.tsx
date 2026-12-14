@@ -10,6 +10,8 @@ import Header from '../components/Header';
 import Footer from '../components/Footer';
 import MobileNav from '../components/MobileNav';
 import { SnackbarProvider } from '../context/SnackbarContext';
+import { ProfileProvider } from '../context/ProfileContext';
+import Onboarding from '../components/Onboarding';
 import '../styles/globals.css';
 
 const font = Plus_Jakarta_Sans({ subsets: ['latin'], weight: ['400', '500', '600', '700', '800'], display: 'swap' });
@@ -77,6 +79,7 @@ function MyApp({ Component, pageProps }: AppProps) {
   return (
     <ThemeProvider theme={theme}>
       <SnackbarProvider>
+       <ProfileProvider>
         <CssBaseline />
         <div className={`${font.className}${bare ? '' : ' iv-has-mobile-nav'}`} style={{ display: 'flex', flexDirection: 'column', minHeight: '100vh' }}>
           {!bare && <Header />}
@@ -94,7 +97,9 @@ function MyApp({ Component, pageProps }: AppProps) {
           </main>
           {!bare && <Footer />}
           {!bare && <MobileNav />}
+          {!bare && <Onboarding />}
         </div>
+       </ProfileProvider>
       </SnackbarProvider>
     </ThemeProvider>
   );

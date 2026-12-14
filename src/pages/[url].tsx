@@ -22,6 +22,7 @@ import type { Poll, PollOption } from '../types/poll';
 import { POLL_TYPE_LABELS, categorySlug } from '../types/poll';
 import RemovedPoll from '../components/RemovedPoll';
 import { canSeeResults, formatPercent, isClosed, isHidden, removedPollStub, previewImageUrl, optionLabel, SITE_NAME, SITE_URL, tagPath, totalVotes } from '../lib/pollUtils';
+import { profilePath } from '../lib/profileUtils';
 
 interface PollPageProps {
   poll: Poll;
@@ -220,9 +221,20 @@ const PollPage: React.FC<PollPageProps> = ({ poll: initialPoll, related, geo: in
 
             {(poll.creatorName || poll.createdAt > 0) && (
               <Box display="flex" alignItems="center" gap={1} mt={1.5}>
-                {poll.creatorName && <Avatar src={poll.creatorPhoto} sx={{ width: 24, height: 24 }}>{poll.creatorName[0]}</Avatar>}
+                {poll.creatorName && (
+                  <Avatar component={Link} href={profilePath(poll.creatorUid)} aria-label={`${poll.creatorName}'s profile`} src={poll.creatorPhoto} sx={{ width: 24, height: 24 }}>
+                    {poll.creatorName[0]}
+                  </Avatar>
+                )}
                 <Typography variant="body2" color="text.secondary">
-                  {poll.creatorName ? `by ${poll.creatorName}` : ''}
+                  {poll.creatorName && (
+                    <>
+                      by{' '}
+                      <Box component={Link} href={profilePath(poll.creatorUid)} color="text.primary" fontWeight={700} sx={{ '&:hover': { textDecoration: 'underline' } }}>
+                        {poll.creatorName}
+                      </Box>
+                    </>
+                  )}
                   {poll.creatorName && poll.createdAt ? ' · ' : ''}
                   {poll.createdAt ? new Date(poll.createdAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : ''}
                 </Typography>

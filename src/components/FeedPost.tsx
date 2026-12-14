@@ -17,6 +17,7 @@ import ShareDialog from './ShareDialog';
 import ShareIcon from './ShareIcon';
 import FeedComments, { type FeedCommentsHandle } from './FeedComments';
 import MoreText from './MoreText';
+import { profilePath } from '../lib/profileUtils';
 
 interface Props {
   poll: Poll;
@@ -46,6 +47,7 @@ const FeedPost: React.FC<Props> = ({ poll, user, onRequireSignIn, onVoted, onErr
 
   const href = `/${poll.url}`;
   const name = poll.creatorName || 'Someone in India';
+  const author = poll.creatorUid ? profilePath(poll.creatorUid) : '';
 
   return (
     <Box
@@ -64,12 +66,25 @@ const FeedPost: React.FC<Props> = ({ poll, user, onRequireSignIn, onVoted, onErr
       }}
     >
       <Box display="flex" alignItems="center" gap={1.25} mb={1.5}>
-        <Avatar src={poll.creatorPhoto || undefined} alt="" sx={{ width: 40, height: 40, bgcolor: alpha(poll.accent, 0.25), color: poll.accent }}>
+        <Avatar
+          component={author ? Link : 'div'}
+          href={author}
+          aria-label={author ? `${name}'s profile` : undefined}
+          src={poll.creatorPhoto || undefined}
+          alt=""
+          sx={{ width: 40, height: 40, bgcolor: alpha(poll.accent, 0.25), color: poll.accent }}
+        >
           {poll.creatorName ? poll.creatorName[0].toUpperCase() : <HowToVoteIcon fontSize="small" />}
         </Avatar>
         <Box minWidth={0} flex={1}>
           <Typography fontWeight={700} lineHeight={1.3} noWrap>
-            {name}
+            {author ? (
+              <Box component={Link} href={author} sx={{ '&:hover': { textDecoration: 'underline' } }}>
+                {name}
+              </Box>
+            ) : (
+              name
+            )}
             {ago && (
               <Typography component="span" color="text.secondary" fontWeight={500}>
                 {' · '}

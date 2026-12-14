@@ -23,8 +23,10 @@ import LockIcon from '@mui/icons-material/LockOutlined';
 import LockOpenIcon from '@mui/icons-material/LockOpenOutlined';
 import OpenInNewIcon from '@mui/icons-material/OpenInNew';
 import DownloadIcon from '@mui/icons-material/FileDownloadOutlined';
+import CommentIcon from '@mui/icons-material/ChatBubbleOutlineRounded';
+import CommentsOffIcon from '@mui/icons-material/CommentsDisabledOutlined';
 import { useAuth } from '../services/authService';
-import { deletePoll, getMyPolls, setPollClosed } from '../services/pollService';
+import { deletePoll, getMyPolls, setCommentsOff, setPollClosed } from '../services/pollService';
 import { useSnackbar } from '../context/SnackbarContext';
 import ShareButton from '../components/ShareButton';
 import Countdown from '../components/Countdown';
@@ -68,6 +70,16 @@ const MyPolls: React.FC = () => {
     try {
       await setPollClosed(p.id, !isClosed(p));
       showMessage(isClosed(p) ? 'Poll reopened' : 'Poll closed', 'success');
+      load();
+    } catch (e: any) {
+      showMessage(e.message, 'error');
+    }
+  };
+
+  const toggleComments = async (p: Poll) => {
+    try {
+      await setCommentsOff(p.id, !p.commentsOff);
+      showMessage(p.commentsOff ? 'Comments turned on' : 'Comments turned off', 'success');
       load();
     } catch (e: any) {
       showMessage(e.message, 'error');
@@ -207,6 +219,11 @@ const MyPolls: React.FC = () => {
                   <Tooltip title={closed ? 'Reopen voting' : 'Close voting now'}>
                     <IconButton onClick={() => toggleClosed(p)} aria-label={closed ? 'Reopen poll' : 'Close poll'}>
                       {closed ? <LockOpenIcon fontSize="small" /> : <LockIcon fontSize="small" />}
+                    </IconButton>
+                  </Tooltip>
+                  <Tooltip title={p.commentsOff ? 'Turn comments on' : 'Turn comments off'}>
+                    <IconButton onClick={() => toggleComments(p)} aria-label={p.commentsOff ? 'Turn comments on' : 'Turn comments off'}>
+                      {p.commentsOff ? <CommentsOffIcon fontSize="small" /> : <CommentIcon fontSize="small" />}
                     </IconButton>
                   </Tooltip>
                   <Tooltip title="Delete poll">

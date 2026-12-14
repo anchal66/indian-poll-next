@@ -206,6 +206,89 @@ const { query, where, getDocs, updateDoc } = fs;
   await expect('comment on a removed poll', false, () => comment(cara, hp, 'still here?', []));
   await expect('creator closes their removed poll', true, () => updateDoc(doc(owner.db, 'polls', hp), { closed: true }));
 
+  console.log('\n— Comments: hidden votes and comments turned off —');
+  const hv = await makePoll(owner, 2);
+  const dana = await client('dana');
+  await vote(dana, hv, [1], 'IN-GJ');
+  await expect('voter hides their side on a comment (empty badge)', true, () => comment(dana, hv, 'Keeping my vote private', []));
+  const off = await makePoll(owner, 2, { commentsOff: true });
+  const eve = await client('eve');
+  await expect('comment on a poll with comments turned off', false, () => comment(eve, off, 'let me in', []));
+  await expect('stranger turns comments back on', false, () => updateDoc(doc(bob.db, 'polls', off), { commentsOff: false }));
+  await expect('creator turns comments back on', true, () => updateDoc(doc(owner.db, 'polls', off), { commentsOff: false }));
+  await expect('comment once comments are on again', true, () => comment(eve, off, 'thanks!', []));
+
+  console.log('\n— Profiles and usernames —');
+  const profile = (name, username, extra = {}) => ({
+    username, name, photo: '', bio: '', pronouns: '', location: '', website: '', links: {},
+    privacy: { hideVotes: false, noindex: false, commentsOffByDefault: false },
+    createdAt: serverTimestamp(), updatedAt: serverTimestamp(), ...extra,
+  });
+  const account = (c, extra = {}) => ({ email: `${c.name}@example.test`, birthDate: '', gender: '', acceptedTermsAt: serverTimestamp(), termsVersion: '2026-12-15', ...extra });
+  async function signUp(c, username, { skipClaim = false, skipTerms = false, profileExtra = {}, claimFor } = {}) {
+    const b = writeBatch(c.db);
+    b.set(doc(c.db, 'users', c.uid), profile(c.name, username, profileExtra));
+    if (!skipClaim) b.set(doc(c.db, 'usernames', username), { uid: claimFor || c.uid });
+    if (!skipTerms) b.set(doc(c.db, 'users', c.uid, 'private', 'account'), account(c));
+    await b.commit();
+  }
+  const un = (base) => `${base}${Math.random().toString(36).slice(2, 6)}`.replace(/[^a-z0-9_]/g, '').slice(0, 15);
+  const pa = await client('pa'), pb = await client('pb'), pc = await client('pc');
+  const paName = un('pa_');
+  await expect('sign up without claiming the username', false, () => signUp(pa, paName, { skipClaim: true }));
+  await expect('sign up without accepting the Terms', false, () => signUp(pa, paName, { skipTerms: true }));
+  await expect('sign up claiming a username for someone else', false, () => signUp(pa, paName, { claimFor: pb.uid }));
+  await expect('sign up with a reserved username', false, () => signUp(pa, 'admin'));
+  await expect('sign up with an invalid username', false, () => signUp(pa, 'Bad Name!'));
+  await expect('sign up already marked as approved', false, () => signUp(pa, paName, { profileExtra: { mod: 'ok' } }));
+  await expect('sign up with a javascript: website', false, () => signUp(pa, paName, { profileExtra: { website: 'javascript:alert(1)' } }));
+  await expect('sign up with an extra field', false, () => signUp(pa, paName, { profileExtra: { verified: true } }));
+  await expect('honest sign-up', true, () => signUp(pa, paName));
+  await expect('someone else takes the same username', false, () => signUp(pb, paName));
+  await expect('anyone reads a profile', true, () => getDoc(doc(anon.db, 'users', pa.uid)));
+  await expect('anyone reads a username claim', true, () => getDoc(doc(anon.db, 'usernames', paName)));
+  await expect("read someone else's private details", false, () => getDoc(doc(pb.db, 'users', pa.uid, 'private', 'account')));
+  await expect('read own private details', true, () => getDoc(doc(pa.db, 'users', pa.uid, 'private', 'account')));
+  await expect('anonymous reads private details', false, () => getDoc(doc(anon.db, 'users', pa.uid, 'private', 'account')));
+
+  const pbName = un('pb_');
+  await signUp(pb, pbName);
+  const upd = (c, fields) => updateDoc(doc(c.db, 'users', c.uid), { ...fields, updatedAt: serverTimestamp() });
+  await expect('edit own bio, links and privacy', true, () => upd(pa, { bio: 'Hello India', links: { x: 'pa_handle', instagram: 'pa.insta' }, privacy: { hideVotes: true, noindex: false, commentsOffByDefault: true }, website: 'https://example.com' }));
+  await expect("edit someone else's profile", false, () => updateDoc(doc(pb.db, 'users', pa.uid), { bio: 'hacked', updatedAt: serverTimestamp() }));
+  await expect('bio longer than 160 characters', false, () => upd(pa, { bio: 'x'.repeat(161) }));
+  await expect('social link that is a URL with a script', false, () => upd(pa, { links: { x: 'javascript:alert(1)' } }));
+  await expect('link to an unknown site', false, () => upd(pa, { links: { myspace: 'pa' } }));
+  await expect('mark own profile approved', false, () => upd(pa, { mod: 'ok' }));
+  await expect('change own join date', false, () => upd(pa, { createdAt: new Date(0) }));
+  await expect('switch to a username without claiming it', false, () => upd(pa, { username: un('pa2_') }));
+  await expect("switch to someone else's username", false, async () => {
+    const b = writeBatch(pa.db);
+    b.update(doc(pa.db, 'users', pa.uid), { username: pbName, updatedAt: serverTimestamp() });
+    b.set(doc(pa.db, 'usernames', pbName), { uid: pa.uid });
+    await b.commit();
+  });
+  const paNew = un('pa3_');
+  await expect('switch username, claiming the new and releasing the old', true, async () => {
+    const b = writeBatch(pa.db);
+    b.update(doc(pa.db, 'users', pa.uid), { username: paNew, updatedAt: serverTimestamp() });
+    b.set(doc(pa.db, 'usernames', paNew), { uid: pa.uid });
+    b.delete(doc(pa.db, 'usernames', paName));
+    await b.commit();
+  });
+  await expect('released username is free again', true, () => signUp(pc, paName));
+  await expect("delete someone else's username claim", false, () => deleteDoc(doc(pa.db, 'usernames', pbName)));
+  await expect('release the username you still use', false, () => deleteDoc(doc(pa.db, 'usernames', paNew)));
+  await expect('delete own profile directly', false, () => deleteDoc(doc(pa.db, 'users', pa.uid)));
+
+  const priv = (c, fields) => updateDoc(doc(c.db, 'users', c.uid, 'private', 'account'), fields);
+  await expect('set birth date and gender', true, () => priv(pa, { birthDate: '1995-08-15', gender: 'female' }));
+  await expect('set a made-up gender value', false, () => priv(pa, { gender: 'robot' }));
+  await expect('set a malformed birth date', false, () => priv(pa, { birthDate: '15/08/1995' }));
+  await expect('change the email on file', false, () => priv(pa, { email: 'other@example.test' }));
+  await expect('backdate Terms acceptance', false, () => priv(pa, { acceptedTermsAt: new Date(0) }));
+  await expect('accept newer Terms now', true, () => priv(pa, { acceptedTermsAt: serverTimestamp(), termsVersion: '2027-01-01' }));
+
   console.log(`\n${pass} passed, ${fail} failed`);
   process.exit(fail ? 1 : 0);
 })().catch((e) => { console.error(e); process.exit(2); });

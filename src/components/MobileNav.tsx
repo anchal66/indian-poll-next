@@ -2,7 +2,7 @@
 import React, { useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/router';
-import { Avatar, Box, ButtonBase, Divider, Menu, MenuItem, Typography } from '@mui/material';
+import { Avatar, Box, ButtonBase, Typography } from '@mui/material';
 import HomeIcon from '@mui/icons-material/HomeRounded';
 import HomeOutlinedIcon from '@mui/icons-material/HomeOutlined';
 import SearchIcon from '@mui/icons-material/SearchRounded';
@@ -10,6 +10,8 @@ import AddIcon from '@mui/icons-material/AddRounded';
 import PersonOutlinedIcon from '@mui/icons-material/PersonOutlineRounded';
 import PollIcon from '@mui/icons-material/BarChartRounded';
 import { useAuth } from '../services/authService';
+import { useMe } from '../context/ProfileContext';
+import AccountMenu from './AccountMenu';
 
 /** Home listens for this to open and focus its search box. */
 export const SEARCH_EVENT = 'iv:search';
@@ -30,7 +32,8 @@ const item = {
 const MobileNav: React.FC = () => {
   const router = useRouter();
   const path = router.pathname;
-  const { user, googleSignIn, logout } = useAuth();
+  const { user, googleSignIn } = useAuth();
+  const me = useMe();
   const [menu, setMenu] = useState<HTMLElement | null>(null);
 
   const openSearch = () => {
@@ -87,8 +90,8 @@ const MobileNav: React.FC = () => {
       </ButtonBase>
       {user ? (
         <ButtonBase onClick={(e) => setMenu(e.currentTarget)} sx={item} aria-label="Account">
-          <Avatar src={user.photoURL || undefined} alt="" sx={{ width: 24, height: 24, fontSize: 12 }}>
-            {(user.displayName || '?')[0]}
+          <Avatar src={me.photo || undefined} alt="" sx={{ width: 24, height: 24, fontSize: 12, outline: menu ? '2px solid #F5F7FB' : 'none', outlineOffset: 1 }}>
+            {me.name[0]}
           </Avatar>
           <Typography fontSize="inherit" fontWeight="inherit">Me</Typography>
         </ButtonBase>
@@ -98,29 +101,7 @@ const MobileNav: React.FC = () => {
           <Typography fontSize="inherit" fontWeight="inherit">Sign in</Typography>
         </ButtonBase>
       )}
-      <Menu
-        anchorEl={menu}
-        open={!!menu}
-        onClose={() => setMenu(null)}
-        anchorOrigin={{ vertical: 'top', horizontal: 'right' }}
-        transformOrigin={{ vertical: 'bottom', horizontal: 'right' }}
-      >
-        <Box px={2} py={1}>
-          <Typography fontWeight={700}>{user?.displayName || 'Signed in'}</Typography>
-          <Typography variant="body2" color="text.secondary">
-            {user?.email}
-          </Typography>
-        </Box>
-        <Divider />
-        <MenuItem
-          onClick={() => {
-            setMenu(null);
-            logout();
-          }}
-        >
-          Sign out
-        </MenuItem>
-      </Menu>
+      <AccountMenu sheet anchor={menu} onClose={() => setMenu(null)} />
     </Box>
   );
 };

@@ -4,6 +4,8 @@ import { fetchAllPolls } from '../lib/firestoreRest';
 import { SITE_URL, TAG_RE, tagPath } from '../lib/pollUtils';
 import { CATEGORIES, categorySlug } from '../types/poll';
 
+const LEGAL_LASTMOD = '2026-12-15T00:00:00.000Z';
+
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
 export const getServerSideProps: GetServerSideProps = async ({ res }) => {
@@ -21,6 +23,7 @@ export const getServerSideProps: GetServerSideProps = async ({ res }) => {
   const urls = [
     { loc: `${SITE_URL}/`, lastmod: now, freq: 'hourly', pri: '1.0' },
     { loc: `${SITE_URL}/create`, lastmod: now, freq: 'monthly', pri: '0.6' },
+    ...['/guidelines', '/terms', '/privacy', '/cookies', '/contact'].map((path) => ({ loc: `${SITE_URL}${path}`, lastmod: LEGAL_LASTMOD, freq: 'yearly', pri: '0.3' })),
     ...CATEGORIES.filter((c) => used.has(c)).map((c) => ({ loc: `${SITE_URL}/category/${categorySlug(c)}`, lastmod: now, freq: 'daily', pri: '0.8' })),
     ...[...tags.entries()].map(([t, newest]) => ({
       loc: `${SITE_URL}${tagPath(t)}`,

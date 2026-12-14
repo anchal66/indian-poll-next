@@ -17,6 +17,7 @@ import VersusIcon from '@mui/icons-material/CompareArrowsRounded';
 import CloseIcon from '@mui/icons-material/CloseRounded';
 import { subscribePolls } from '../services/pollService';
 import { useAuth } from '../services/authService';
+import { useMe } from '../context/ProfileContext';
 import { useSnackbar } from '@/context/SnackbarContext';
 import FeedPost from '../components/FeedPost';
 import { SEARCH_EVENT } from '../components/MobileNav';
@@ -98,6 +99,7 @@ interface HomeProps {
 const Home: React.FC<HomeProps> = ({ initialPolls, generatedAt }) => {
   const router = useRouter();
   const { user, googleSignIn } = useAuth();
+  const me = useMe();
   const { showMessage } = useSnackbar();
   const [polls, setPolls] = useState<Poll[] | null>(initialPolls?.length ? initialPolls : null);
   const [error, setError] = useState('');
@@ -368,8 +370,8 @@ const Home: React.FC<HomeProps> = ({ initialPolls, generatedAt }) => {
           {/* Composer */}
           <Box sx={{ ...panelSx, borderRadius: { xs: 0, sm: 4 }, borderInline: { xs: 0, sm: '1px solid rgba(255,255,255,.06)' }, p: 2 }}>
             <Box component="form" onSubmit={askQuestion} display="flex" alignItems="center" gap={1.5}>
-              <Avatar src={user?.photoURL || undefined} alt="" sx={{ width: 42, height: 42, bgcolor: 'rgba(255,153,51,.18)', color: 'primary.main' }}>
-                {user?.displayName?.[0] || '?'}
+              <Avatar src={(user && me.photo) || undefined} alt="" sx={{ width: 42, height: 42, bgcolor: 'rgba(255,153,51,.18)', color: 'primary.main' }}>
+                {user ? me.name[0] : '?'}
               </Avatar>
               <InputBase
                 value={question}

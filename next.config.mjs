@@ -13,14 +13,16 @@ const csp = (frameAncestors) =>
     `script-src 'self' https://apis.google.com https://www.gstatic.com${isDev ? " 'unsafe-eval' 'unsafe-inline'" : ''}`,
     // MUI/Emotion injects <style> tags at runtime.
     "style-src 'self' 'unsafe-inline'",
-    "img-src 'self' data: blob: https:",
+    `img-src 'self' data: blob: https:${useEmulator ? ' http://127.0.0.1:9199' : ''}`,
     "font-src 'self' data:",
     [
       "connect-src 'self'",
       'https://*.googleapis.com',
       `https://${authDomain}`,
+      // Account functions (delete account, download data) — Cloud Functions in Mumbai.
+      `https://asia-south1-${firebaseProject}.cloudfunctions.net`,
       'https://www.google.com',
-      ...(useEmulator ? ['http://127.0.0.1:9099', 'http://127.0.0.1:8080', 'http://127.0.0.1:9199', 'ws://127.0.0.1:8080'] : []),
+      ...(useEmulator ? ['http://127.0.0.1:9099', 'http://127.0.0.1:8080', 'http://127.0.0.1:9199', 'http://127.0.0.1:5001', 'ws://127.0.0.1:8080'] : []),
       ...(isDev ? ['ws://localhost:*', 'http://localhost:*'] : []),
     ].join(' '),
     `frame-src 'self' https://${authDomain} https://accounts.google.com https://www.google.com`,

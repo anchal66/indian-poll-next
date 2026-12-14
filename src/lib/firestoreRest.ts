@@ -225,3 +225,49 @@ export async function fetchSimilarPolls(vector: number[], { limit = 5, excludeId
     .map((h) => ({ poll: polls.get(h.id)!, similarity: Math.max(0, Math.min(1, 1 - h.distance)) }))
     .filter((s) => !isHidden(s.poll));
 }
+
+// ---------------------------------------------------------------------------
+// Profiles
+// ---------------------------------------------------------------------------
+async function getDocFields(path: string): Promise<Record<string, any> | null> {
+  const res = await fetch(`${DOCS}/${path}?key=${API_KEY}`, { cache: 'no-store' });
+  if (res.status === 404) return null;
+  if (!res.ok) throw new Error(`Firestore REST ${res.status}`);
+  const d: { fields?: Record<string, FsValue> } = await res.json();
+  return decodeFields(d.fields || {});
+}
+
+/** A profile by uid ({ uid, data } with raw fields; normalise with normalizeProfile), or null. */
+export async function fetchProfileDoc(uid: string) {
+  const data = await getDocFields(`users/${encodeURIComponent(uid)}`);
+  return data ? { uid, data } : null;
+}
+
+/** The uid that holds a username, or null. */
+export async function fetchUsernameOwner(username: string): Promise<string | null> {
+  const d = await getDocFields(`usernames/${encodeURIComponent(username)}`);
+  return d && typeof d.uid === 'string' ? d.uid : null;
+}
+
+/** A creator's visible polls, newest first. */
+export async function fetchPollsByCreator(uid: string, limit = 100): Promise<Poll[]> {
+  const res = await fetch(`${DOCS}:runQuery?key=${API_KEY}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      structuredQuery: {
+        from: [{ collectionId: 'polls' }],
+        where: { fieldFilter: { field: { fieldPath: 'creatorUid' }, op: 'EQUAL', value: { stringValue: uid } } },
+        limit,
+      },
+    }),
+    cache: 'no-store',
+  });
+  if (!res.ok) throw new Error(`Firestore REST ${res.status}`);
+  const rows: { document?: { name: string; fields: Record<string, FsValue> } }[] = await res.json();
+  return rows
+    .filter((r) => r.document)
+    .map((r) => normalizePoll(r.document!.name.split('/').pop() as string, decodeFields(r.document!.fields || {})))
+    .filter((p) => !isHidden(p))
+    .sort((a, b) => b.createdAt - a.createdAt);
+}

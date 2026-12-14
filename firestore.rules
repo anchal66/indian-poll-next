@@ -160,6 +160,8 @@ service cloud.firestore {
           || (signedIn() && resource.data.uid == request.auth.uid);
         allow create: if signedIn()
           && notHidden(get(/databases/$(database)/documents/polls/$(pollId)).data)
+          // the creator can turn comments off
+          && get(/databases/$(database)/documents/polls/$(pollId)).data.get('commentsOff', false) == false
           && request.resource.data.keys().hasOnly(['uid', 'name', 'photo', 'text', 'choices', 'likes', 'createdAt'])
           && request.resource.data.uid == request.auth.uid
           && request.resource.data.text is string
@@ -171,10 +173,12 @@ service cloud.firestore {
           && request.resource.data.photo is string && request.resource.data.photo.size() <= 600
           && request.resource.data.likes == 0
           && request.resource.data.createdAt == request.time
-          && request.resource.data.choices == (
-            exists(/databases/$(database)/documents/polls/$(pollId)/votes/$(request.auth.uid))
-              ? get(/databases/$(database)/documents/polls/$(pollId)/votes/$(request.auth.uid)).data.choices
-              : [])
+          // the badge is the author's real ballot, or empty (no vote, or they chose to hide it)
+          && (request.resource.data.choices == []
+            || request.resource.data.choices == (
+              exists(/databases/$(database)/documents/polls/$(pollId)/votes/$(request.auth.uid))
+                ? get(/databases/$(database)/documents/polls/$(pollId)/votes/$(request.auth.uid)).data.choices
+                : []))
           // one comment per 15 seconds per person (enforced by the rate doc below)
           && getAfter(/databases/$(database)/documents/rate/$(request.auth.uid)).data.lastCommentAt == request.time;
 
@@ -209,6 +213,91 @@ service cloud.firestore {
           && getAfter(commentPath(pollId, resource.data.commentId)).data.likes
             == get(commentPath(pollId, resource.data.commentId)).data.likes - 1;
       }
+    }
+
+    // ---- profiles ----
+    function usernameOk(n) {
+      return n is string && n.matches('^[a-z0-9_]{3,15}$') && !(n in reservedUsernames());
+    }
+    function reservedUsernames() {
+      return ['admin', 'administrator', 'support', 'help', 'indianvotes', 'indian_votes', 'official', 'moderator', 'mod',
+        'staff', 'team', 'root', 'system', 'settings', 'privacy', 'terms', 'security', 'grievance', 'legal', 'contact',
+        'about', 'null', 'undefined', 'me', 'you', 'everyone', 'anonymous'];
+    }
+    function text(v, max) { return v is string && v.size() <= max; }
+    function handle(links, k) {
+      let h = links.get(k, '');
+      return h is string && (h == '' || h.matches('^[A-Za-z0-9_.-]{1,60}$'));
+    }
+    function validProfile(d) {
+      return d.keys().hasOnly(['username', 'name', 'photo', 'bio', 'pronouns', 'location', 'website', 'links', 'privacy',
+          'createdAt', 'updatedAt', 'mod', 'modCategory', 'modReason'])
+        && usernameOk(d.username)
+        && d.name is string && d.name.trim().size() > 0 && d.name.size() <= 50
+        && text(d.photo, 600) && (d.photo == '' || d.photo.matches('^https?://.*'))
+        && text(d.bio, 160) && text(d.pronouns, 20) && text(d.location, 30)
+        && text(d.website, 100) && (d.website == '' || d.website.matches('^https://[^\\s]+$'))
+        && d.links is map && d.links.keys().hasOnly(['x', 'instagram', 'facebook', 'youtube', 'linkedin', 'threads'])
+        && handle(d.links, 'x') && handle(d.links, 'instagram') && handle(d.links, 'facebook')
+        && handle(d.links, 'youtube') && handle(d.links, 'linkedin') && handle(d.links, 'threads')
+        && d.privacy is map && d.privacy.keys().hasOnly(['hideVotes', 'noindex', 'commentsOffByDefault'])
+        && d.privacy.get('hideVotes', false) is bool && d.privacy.get('noindex', false) is bool
+        && d.privacy.get('commentsOffByDefault', false) is bool
+        && d.updatedAt == request.time;
+    }
+    // The username in the profile must be claimed by this user in the same write.
+    function ownsUsername(uid, n) {
+      return getAfter(/databases/$(database)/documents/usernames/$(n)).data.uid == uid;
+    }
+
+    // Public profiles. Deleted only by the account-deletion service.
+    match /users/{uid} {
+      allow read: if true;
+      allow create: if signedIn() && request.auth.uid == uid
+        && validProfile(request.resource.data)
+        && request.resource.data.createdAt == request.time
+        && !request.resource.data.keys().hasAny(modFields())
+        && ownsUsername(uid, request.resource.data.username)
+        // signing up also records that the Terms were accepted
+        && getAfter(/databases/$(database)/documents/users/$(uid)/private/account).data.acceptedTermsAt == request.time;
+      allow update: if signedIn() && request.auth.uid == uid
+        && validProfile(request.resource.data)
+        && request.resource.data.createdAt == resource.data.createdAt
+        && !changed().hasAny(modFields())
+        && (request.resource.data.username == resource.data.username || ownsUsername(uid, request.resource.data.username));
+
+      // Private details (email, birth date, gender, Terms acceptance): only the owner.
+      match /private/{docId} {
+        allow read: if signedIn() && request.auth.uid == uid;
+        allow create: if signedIn() && request.auth.uid == uid && docId == 'account'
+          && privateOk(request.resource.data)
+          && request.resource.data.acceptedTermsAt == request.time;
+        allow update: if signedIn() && request.auth.uid == uid && docId == 'account'
+          && privateOk(request.resource.data)
+          && request.resource.data.email == resource.data.email
+          // Terms acceptance only moves forward to "now"
+          && (request.resource.data.acceptedTermsAt == resource.data.acceptedTermsAt
+            || request.resource.data.acceptedTermsAt == request.time);
+      }
+    }
+    function privateOk(d) {
+      return d.keys().hasOnly(['email', 'birthDate', 'gender', 'acceptedTermsAt', 'termsVersion'])
+        && text(d.email, 200)
+        && d.birthDate is string && (d.birthDate == '' || d.birthDate.matches('^(19|20)[0-9]{2}-[01][0-9]-[0-3][0-9]$'))
+        && d.gender in ['', 'female', 'male', 'non-binary', 'other']
+        && text(d.termsVersion, 20);
+    }
+
+    // One document per username, so two people can never hold the same one.
+    match /usernames/{name} {
+      allow read: if true;
+      allow create: if signedIn() && usernameOk(name)
+        && request.resource.data.keys().hasOnly(['uid'])
+        && request.resource.data.uid == request.auth.uid
+        && getAfter(/databases/$(database)/documents/users/$(request.auth.uid)).data.username == name;
+      // released when its owner switches to another username
+      allow delete: if signedIn() && resource.data.uid == request.auth.uid
+        && getAfter(/databases/$(database)/documents/users/$(request.auth.uid)).data.username != name;
     }
 
     // Meaning vectors used for "similar polls" (kept apart from polls so feeds stay small).

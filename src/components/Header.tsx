@@ -2,29 +2,16 @@
 import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
-import { useRouter } from 'next/router';
-import {
-  AppBar,
-  Toolbar,
-  Button,
-  Box,
-  Avatar,
-  IconButton,
-  Menu,
-  MenuItem,
-  ListItemIcon,
-  Typography,
-  Divider,
-} from '@mui/material';
+import { AppBar, Toolbar, Button, Box, Avatar, IconButton, Typography } from '@mui/material';
 import AddIcon from '@mui/icons-material/Add';
-import DashboardIcon from '@mui/icons-material/SpaceDashboardOutlined';
-import LogoutIcon from '@mui/icons-material/Logout';
 import ExploreIcon from '@mui/icons-material/ExploreOutlined';
 import { completeRedirectSignIn, useAuth } from '../services/authService';
+import { useMe } from '../context/ProfileContext';
+import AccountMenu from './AccountMenu';
 
 const Header: React.FC = () => {
-  const { user, googleSignIn, logout } = useAuth();
-  const router = useRouter();
+  const { user, googleSignIn } = useAuth();
+  const me = useMe();
   const [anchor, setAnchor] = useState<HTMLElement | null>(null);
 
   useEffect(() => {
@@ -72,47 +59,11 @@ const Header: React.FC = () => {
           {user ? (
             <>
               <IconButton onClick={(e) => setAnchor(e.currentTarget)} aria-label="Account menu" sx={{ ml: 0.5, display: { xs: 'none', md: 'inline-flex' } }}>
-                <Avatar src={user.photoURL || undefined} alt={user.displayName || 'You'} sx={{ width: 34, height: 34 }}>
-                  {(user.displayName || user.email || '?')[0]}
+                <Avatar src={me.photo || undefined} alt={me.name} sx={{ width: 34, height: 34 }}>
+                  {me.name[0]}
                 </Avatar>
               </IconButton>
-              <Menu
-                anchorEl={anchor}
-                open={!!anchor}
-                onClose={() => setAnchor(null)}
-                anchorOrigin={{ vertical: 'bottom', horizontal: 'right' }}
-                transformOrigin={{ vertical: 'top', horizontal: 'right' }}
-              >
-                <Box px={2} py={1}>
-                  <Typography fontWeight={700}>{user.displayName || 'Signed in'}</Typography>
-                  <Typography variant="body2" color="text.secondary">
-                    {user.email}
-                  </Typography>
-                </Box>
-                <Divider />
-                <MenuItem
-                  onClick={() => {
-                    setAnchor(null);
-                    router.push('/mypolls');
-                  }}
-                >
-                  <ListItemIcon>
-                    <DashboardIcon fontSize="small" />
-                  </ListItemIcon>
-                  My polls
-                </MenuItem>
-                <MenuItem
-                  onClick={() => {
-                    setAnchor(null);
-                    logout();
-                  }}
-                >
-                  <ListItemIcon>
-                    <LogoutIcon fontSize="small" />
-                  </ListItemIcon>
-                  Sign out
-                </MenuItem>
-              </Menu>
+              <AccountMenu anchor={anchor} onClose={() => setAnchor(null)} />
             </>
           ) : (
             <Button color="inherit" onClick={googleSignIn} sx={{ display: { xs: 'none', md: 'inline-flex' } }}>

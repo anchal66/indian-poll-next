@@ -18,6 +18,17 @@ Next.js 15 (pages router) · React 18 · MUI · Firebase (Auth, Firestore, Stora
 - Live preview while creating, custom share message and link
 - Creator dashboard: stats, close/reopen, CSV export, delete
 
+### Profiles and accounts
+- One short step after the first Google sign-in: confirm name, pick a unique `@username`, accept the Terms (13+, parental consent under 18)
+- Public profile at `/u/<username>`: picture, name, pronouns, bio, location, website, social links (X, Instagram, Facebook, YouTube, LinkedIn, Threads), join date, polls and votes received. Every author name and avatar links to it.
+- Settings (`/settings`): edit profile and picture, private birth date and gender, privacy (show my vote on comments, search-engine listing, comments on new polls by default), download my data, delete my account
+- Comments can be turned off per poll by its creator
+- Profiles are checked by the same AI moderation; usernames are reserved one per person by the security rules
+
+### Legal pages
+- Terms of Service, Privacy Policy (DPDP Act 2023), Community Guidelines, Cookie Policy and Contact & Grievances (IT Rules 2021), at `/terms`, `/privacy`, `/guidelines`, `/cookies`, `/contact`
+- Before launch, fill in `src/lib/legal.ts`: the Grievance Officer's name (required by the IT Rules), the operator's registered name, postal address and the city for disputes, and make sure the support, privacy and grievance mailboxes exist. Have a lawyer review the texts.
+
 ### Smart creation (Gemini)
 - While you type a question, the creator suggests a **category and tags** and warns if **a poll asking the same thing already exists**, even when it's worded differently or in Hinglish
 - Poll pages show **related polls by meaning**, not just by category
@@ -87,6 +98,6 @@ In emulator mode you can, from the browser console:
 | `npm run test:rules` | Security-rules tests on the emulators (allowed actions and tampering attempts) |
 | `npm run build` | Production build |
 | `npm run deploy:rules` | Deploy Firestore and Storage security rules |
-| `npm run deploy:functions` | Deploy the moderation Cloud Functions |
+| `npm run deploy:functions` | Deploy the Cloud Functions (moderation, delete account, download data) |
 
 Continuous integration (`.github/workflows/ci.yml`) runs the type check, lint and rules tests on every push and pull request. Dependabot opens weekly dependency updates.

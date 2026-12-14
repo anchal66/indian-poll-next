@@ -50,6 +50,7 @@ export function normalizePoll(id: string, data: any): Poll {
     resultsVisibility: vis,
     endsAt: toMillis(data.endsAt),
     closed: !!data.closed,
+    commentsOff: !!data.commentsOff,
     category: data.category || 'Other',
     tags: Array.isArray(data.tags) ? data.tags : [],
     accent: data.accent || '#FF9933',
