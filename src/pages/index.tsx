@@ -35,8 +35,10 @@ const SORTS: { value: Sort; label: string; Icon: typeof WhatshotIcon }[] = [
 
 const PAGE = 12;
 
+/** How we describe ourselves everywhere: an opinion social network, built on polls. */
+const TAGLINE = "India's opinion social media";
 const DESCRIPTION =
-  "Create free polls in seconds — text, multiple-choice, image and This-or-That polls with live results and share cards made for WhatsApp, Instagram and X. India's home for opinion polls on elections, cricket, Bollywood, business and more.";
+  "India's opinion social media. Vote on trending polls, see what India thinks live, join the debate in the comments and create free text, image and This-or-That polls to share on WhatsApp, Instagram and X.";
 
 const FEATURES: [string, string][] = [
   ['🖼️', 'Image & This-or-That polls'],
@@ -69,7 +71,7 @@ const Intro: React.FC<{ heading: 'h1' | 'h2'; votes: number; polls?: number; onC
       </Box>
     </Typography>
     <Typography color="text.secondary" variant="body2" mt={1.25} lineHeight={1.6}>
-      India&apos;s free online poll maker. Create text, image and head-to-head polls with live results — and share cards that look stunning on WhatsApp, Instagram and X.
+      India&apos;s opinion social media. Vote on what everyone&apos;s talking about, see live results, join the debate — or ask your own question in seconds.
     </Typography>
     <Box display="flex" gap={2} mt={2}>
       <Box>
@@ -264,13 +266,13 @@ const Home: React.FC<HomeProps> = ({ initialPolls, generatedAt }) => {
   return (
     <>
       <Head>
-        <title>{`${SITE_NAME} | Create & share polls — India's opinion platform`}</title>
+        <title>{`${SITE_NAME} – ${TAGLINE} | Vote, debate & create polls`}</title>
         <meta name="description" content={DESCRIPTION} />
         <link rel="canonical" href={SITE_URL} />
-        <meta key="og:title" property="og:title" content={`${SITE_NAME} | India's opinion platform`} />
+        <meta key="og:title" property="og:title" content={`${SITE_NAME} – ${TAGLINE}`} />
         <meta key="og:description" property="og:description" content={DESCRIPTION} />
         <meta key="og:url" property="og:url" content={SITE_URL} />
-        <meta key="twitter:title" name="twitter:title" content={`${SITE_NAME} | India's opinion platform`} />
+        <meta key="twitter:title" name="twitter:title" content={`${SITE_NAME} – ${TAGLINE}`} />
         <meta key="twitter:description" name="twitter:description" content={DESCRIPTION} />
         <meta name="robots" content="index, follow, max-image-preview:large" />
         <meta key="og:image" property="og:image" content={`${SITE_URL}${siteCardPath('home')}`} />
@@ -562,6 +564,8 @@ const SITE_JSON_LD = [
     '@type': 'WebSite',
     name: SITE_NAME,
     alternateName: ['IndianVotes', 'IndianVotes.com'],
+    description: DESCRIPTION,
+    inLanguage: 'en-IN',
     url: `${SITE_URL}/`,
     potentialAction: {
       '@type': 'SearchAction',
@@ -575,6 +579,8 @@ const SITE_JSON_LD = [
     name: SITE_NAME,
     url: `${SITE_URL}/`,
     logo: `${SITE_URL}/logo.png`,
+    slogan: 'Ask India anything.',
+    description: `${TAGLINE}: vote on polls, debate and see what India thinks, live.`,
     sameAs: ['https://github.com/anchal66/indian-poll-next'],
   },
 ];

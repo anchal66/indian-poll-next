@@ -20,7 +20,7 @@ interface Page {
 function pageFor(key: string): Page | null {
   if (key === 'home') {
     return {
-      kicker: "India's opinion platform",
+      kicker: "India's opinion social media",
       heading: (
         <div style={{ display: 'flex' }}>
           Ask India&nbsp;<span style={{ color: '#FF9933' }}>anything.</span>

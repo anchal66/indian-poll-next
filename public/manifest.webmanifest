@@ -1,7 +1,7 @@
 {
   "name": "Indian Votes — Ask India anything",
   "short_name": "IndianVotes",
-  "description": "India's free poll maker and opinion feed. Vote on trending polls and see what India thinks, live.",
+  "description": "India's opinion social media. Vote on trending polls, join the debate and see what India thinks, live.",
   "id": "/",
   "start_url": "/?utm_source=pwa&utm_medium=homescreen",
   "scope": "/",
