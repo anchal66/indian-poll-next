@@ -1,93 +1,85 @@
 # Indian Votes 🇮🇳
 
-Create and share polls with live results — [www.indianvotes.com](https://www.indianvotes.com)
+**Ask India anything.** Create a poll, share it anywhere, and see where people stand: live, state by state, with the arguments from each side.
 
-Next.js 14 (pages router) · MUI · Firebase (Auth, Firestore, Storage) · `next/og` share images
+🌐 [www.indianvotes.com](https://www.indianvotes.com)
 
-## Features
+Next.js 15 (pages router) · React 18 · MUI · Firebase (Auth, Firestore, Storage) · Vercel
 
-**Poll types**
-- **Single choice** and **multiple choice** (with a max-choices limit)
-- **Image polls** — a grid of pictures
-- **This or That** — two pictures head-to-head with a VS badge
-- Any option can be **text**, **picture + text** (picture shown as an icon) or **picture only** (shown large).
-  When every option is a picture the poll automatically becomes a picture grid.
+---
 
-**Creating**
-- Drag-and-drop / paste / click image uploads, compressed in the browser and stored in Firebase Storage
-- Cover image, category, tags, accent colour
-- Closing time (1h … 30 days or custom), **hidden results** (after voting / after closing), optional Google sign-in to vote
-- Live preview while you build, custom share message and link, availability check for the link
+## What it does
 
-**Voting & results**
-- Atomic voting (Firestore transactions) with **real-time results**, animated bars, leader badge, “Your vote” marker, % ⇄ count toggle
-- Confetti + an “I voted for …” share prompt after voting
-- Creator dashboard: stats, close/reopen, CSV export, delete (also removes uploaded images)
+### Polls
+- **Single choice**, **multiple choice** (with a max-picks limit), **image grid** and **This or That** (two pictures, head to head)
+- Options can be **text**, **picture + text** (picture as an icon) or **picture only** (shown large)
+- Cover image, category, tags, accent colour, closing time (default 30 days), hidden results, optional sign-in to vote
+- Live preview while creating, custom share message and link
+- Creator dashboard: stats, close/reopen, CSV export, delete
 
-**Sharing**
-- Auto-generated share images with live results in three formats (`/api/og/<slug>?format=card|square|story`):
-  1200×630 link card (WhatsApp, X, Facebook, LinkedIn, Telegram), 1080×1080 post, 1080×1920 story
-- One-tap WhatsApp, X, Facebook, LinkedIn, Telegram, Reddit, Email, native share
-- **Share image** sends the actual picture through the phone’s share sheet (Instagram / WhatsApp Status)
-- QR code download, embeddable live widget (`/embed/<slug>`), UTM-tagged links per network
+### Results
+- Real-time results with atomic, tamper-proof voting
+- **Results by state and country**: every vote is added to its state's (or country's) tally using approximate location from the hosting provider. Places with fewer than 3 voters are grouped so no individual vote can be singled out.
+- A one-line "biggest split" summary (e.g. *Kerala leans Yes (71%), while Uttar Pradesh leans No (67%)*)
 
-**SEO**
-- Poll, home and category pages are server-rendered with incremental static regeneration
-- `sitemap.xml` (polls, categories, images), `robots.txt`, canonical URLs on `www`
-- JSON-LD: `QAPage`, `BreadcrumbList`, `CollectionPage`/`ItemList`, `WebSite` + sitelinks `SearchAction`, `Organization`
-- Category landing pages (`/category/cricket` …), related polls, server-rendered results summary for snippets
+### Discussion
+- Comments under every poll, each with a **vote badge** showing which side the author voted for. The badge comes from the author's own ballot, so it can't be faked.
+- Likes, the **strongest argument from each side** pinned at the top, a filter by side, and Top/Newest sorting
+- Reporting for polls and comments, deletion by authors, and moderation by the poll's creator
+- No links in comments, a civility filter, and a limit of one comment per 15 seconds per person
 
-## Local development (no production data touched)
+### Sharing
+- Share images with live results, generated on the fly (`/api/og/<slug>?format=…`):
 
-Requires Node 18+ and Java 11+ (for the Firebase emulators).
+  | Format | Size | Use |
+  | --- | --- | --- |
+  | `card` | 1200×630 | Link previews: WhatsApp, X, Facebook, LinkedIn, Telegram |
+  | `square` | 1080×1080 | Instagram / Facebook feed |
+  | `story` | 1080×1920 | Instagram / WhatsApp Status |
+  | `states` | 1080×1350 | How each state voted |
+
+- Link previews use a compact JPEG version (`/api/og-jpg/<slug>`) so WhatsApp shows them
+- One-tap WhatsApp, X, Facebook, LinkedIn, Telegram, Reddit, email and native share; image sharing through the phone's share sheet
+- QR codes and an embeddable live widget (`/embed/<slug>`)
+
+### SEO
+- Server-rendered pages with incremental static regeneration; poll pages include the results summary, results by state and the latest comments in their HTML
+- `sitemap.xml`, `robots.txt`, canonical `www` URLs, one set of Open Graph/Twitter tags per page
+- Structured data: `QAPage` (with answers, vote counts and comments), `BreadcrumbList`, `CollectionPage`, `WebSite` search, `Organization`
+- Category landing pages and related polls
+
+## Documentation
+
+| Document | Contents |
+| --- | --- |
+| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Code layout, data model, how voting, results by place and comments work |
+| [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) | Setting up Firebase and Vercel, deploying rules, post-launch SEO checklist |
+| [SECURITY.md](SECURITY.md) | How the site is protected and how to report a vulnerability |
+
+## Local development
+
+Requires Node 22 and Java 11+ (for the Firebase emulators). Local development never touches production data.
 
 ```bash
 npm install
-npm run emulators       # terminal 1 – Auth, Firestore & Storage emulators (UI on http://127.0.0.1:4000)
-npm run dev:emulator    # terminal 2 – app on http://localhost:3000
+npm run emulators       # terminal 1: Auth, Firestore and Storage emulators (UI at http://127.0.0.1:4000)
+npm run dev:emulator    # terminal 2: the app at http://localhost:3000
 ```
 
-In emulator mode you can sign in without the popup from the browser console: `__ivEmulatorSignIn('Test User')`.
+In emulator mode you can, from the browser console:
+- sign in without Google: `__ivEmulatorSignIn('Test User', 'test@example.com')`
+- vote as if from a given state: `localStorage.setItem('iv-dev-geo', 'IN-MH')`
 
-## Setting up a Firebase project
+## Scripts
 
-1. Create a project in the [Firebase console](https://console.firebase.google.com) and add a **Web app**.
-2. **Authentication** → enable **Google**. Under *Settings → Authorized domains* add `indianvotes.com` and `www.indianvotes.com`.
-3. **Firestore** → create a database (production mode).
-4. **Storage** → enable it (requires the **Blaze** pay-as-you-go plan; the free allowance covers small sites).
-5. Copy `.env.example` to `.env.local` (and to your Vercel project settings) and fill in the web-app config:
+| Command | Does |
+| --- | --- |
+| `npm run dev` | App against the production Firebase project |
+| `npm run dev:emulator` | App against the local emulators |
+| `npm run emulators` | Start the Firebase emulators |
+| `npm run typecheck` / `npm run lint` | Static checks |
+| `npm run test:rules` | Security-rules tests on the emulators (allowed actions and tampering attempts) |
+| `npm run build` | Production build |
+| `npm run deploy:rules` | Deploy Firestore and Storage security rules |
 
-   ```
-   NEXT_PUBLIC_SITE_URL=https://www.indianvotes.com
-   NEXT_PUBLIC_FIREBASE_API_KEY=...
-   NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN=www.indianvotes.com   # served via the /__/auth proxy in next.config.mjs
-   NEXT_PUBLIC_FIREBASE_PROJECT_ID=...
-   NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET=...
-   NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID=...
-   NEXT_PUBLIC_FIREBASE_APP_ID=...
-   ```
-
-   Using your own domain as `authDomain` keeps Google sign-in working in Safari and in the in-app browsers of
-   Instagram/Facebook/WhatsApp. Add `https://www.indianvotes.com/__/auth/handler` to the OAuth client’s
-   *Authorized redirect URIs* in Google Cloud Console → APIs & Services → Credentials.
-6. Point `.firebaserc` at the new project and deploy the security rules (`npm run deploy:rules` for `indianvotes-app`):
-
-   ```bash
-   npx firebase-tools@13 deploy --only firestore:rules,storage --project <your-project-id>
-   ```
-
-## Security rules
-
-`firestore.rules` lets anyone read polls, but writes are tightly validated:
-- creators can only create polls as themselves, starting from zero votes, with 2–12 options
-- a vote may only add 1 vote per option, between 1 and `maxChoices` in total, increment `totalVoters` by exactly one,
-  add only the voter’s own uid, and is rejected once the poll is closed or past its end time
-- only the creator can close/reopen or delete; nobody can rewrite options or vote counts
-
-`storage.rules` allows public reads and owner-only uploads of images under 5 MB at `polls/<uid>/…`.
-
-## SEO checklist after deploying
-
-1. Verify `https://www.indianvotes.com` in [Google Search Console](https://search.google.com/search-console) and submit `https://www.indianvotes.com/sitemap.xml`.
-2. Use *URL Inspection* on a few poll pages and request indexing.
-3. Check share previews with the [Facebook Sharing Debugger](https://developers.facebook.com/tools/debug/) and the [Rich Results Test](https://search.google.com/test/rich-results).
+Continuous integration (`.github/workflows/ci.yml`) runs the type check, lint and rules tests on every push and pull request. Dependabot opens weekly dependency updates.
