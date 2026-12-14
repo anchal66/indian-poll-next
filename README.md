@@ -13,7 +13,8 @@ Next.js 15 (pages router) · React 18 · MUI · Firebase (Auth, Firestore, Stora
 ### Polls
 - **Single choice**, **multiple choice** (with a max-picks limit), **image grid** and **This or That** (two pictures, head to head)
 - Options can be **text**, **picture + text** (picture as an icon) or **picture only** (shown large)
-- Cover image, category, tags, accent colour, closing time (default 30 days), hidden results, optional sign-in to vote
+- Cover image, category, tags, accent colour, closing time (default 30 days), hidden results
+- Anyone can browse and read; voting, commenting, liking, reporting and creating need Google sign-in (one vote per account)
 - Live preview while creating, custom share message and link
 - Creator dashboard: stats, close/reopen, CSV export, delete
 

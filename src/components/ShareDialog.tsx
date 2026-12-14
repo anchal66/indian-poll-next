@@ -180,7 +180,7 @@ const ShareDialog: React.FC<Props> = ({ open, onClose, poll, votedFor, hasPlaces
       </Tabs>
       <DialogContent sx={{ pt: 3 }}>
         {tab === 0 && (
-          <Box display="grid" gridTemplateColumns={{ xs: '1fr', md: '1.1fr 1fr' }} gap={3}>
+          <Box display="grid" gridTemplateColumns={{ xs: 'minmax(0, 1fr)', md: 'minmax(0, 1.1fr) minmax(0, 1fr)' }} gap={3}>
             <Box>
               <ToggleButtonGroup
                 exclusive

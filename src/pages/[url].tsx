@@ -4,7 +4,6 @@ import Head from 'next/head';
 import Link from 'next/link';
 import { Avatar, Box, Breadcrumbs, Button, Chip, Container, Paper, Typography, alpha } from '@mui/material';
 import IosShareIcon from '../components/ShareIcon';
-import LockIcon from '@mui/icons-material/LockOutlined';
 import BarChartIcon from '@mui/icons-material/BarChart';
 import { useAuth } from '../services/authService';
 import { hasUserVoted, subscribeGeo, subscribePoll } from '../services/pollService';
@@ -30,6 +29,15 @@ interface PollPageProps {
   geo: GeoStats;
   comments: PollComment[];
 }
+
+/** The visible one-liner: who leads (or won), when results are public. The options are already on the page. */
+const resultsHeadline = (poll: Poll) => {
+  const total = totalVotes(poll);
+  const closed = isClosed(poll);
+  if (!(poll.resultsVisibility === 'always' || closed) || total === 0) return '';
+  const lead = [...poll.options].sort((a, b) => b.votes - a.votes)[0];
+  return `${closed ? 'Final result' : 'Live result'}: “${optionLabel(lead, poll.options.indexOf(lead))}” ${closed ? 'won' : 'leads'} with ${formatPercent(lead.votes, total)} of the vote.`;
+};
 
 /** One-sentence, server-rendered summary of the results (great for search snippets). */
 const resultsSummary = (poll: Poll) => {
@@ -195,10 +203,18 @@ const PollPage: React.FC<PollPageProps> = ({ poll: initialPoll, related, geo: in
               <Chip size="small" label={POLL_TYPE_LABELS[poll.type]} sx={{ bgcolor: alpha(poll.accent, 0.18), color: poll.accent }} />
               <Chip size="small" label={poll.category} variant="outlined" component={Link} href={`/category/${categorySlug(poll.category)}`} clickable />
               <Countdown endsAt={poll.endsAt} closed={poll.closed} />
-              {poll.requireSignIn && <Chip size="small" icon={<LockIcon />} label="Verified voters only" variant="outlined" />}
             </Box>
 
-            <Typography variant="h3" component="h1" sx={{ fontSize: { xs: 28, sm: 38 }, lineHeight: 1.15 }}>
+            <Typography
+              variant="h3"
+              component="h1"
+              sx={{
+                // Long questions get a smaller size so they don't fill the whole phone screen.
+                fontSize: poll.title.length > 90 ? { xs: 22, sm: 30 } : poll.title.length > 55 ? { xs: 25, sm: 34 } : { xs: 28, sm: 38 },
+                lineHeight: 1.2,
+                wordBreak: 'break-word',
+              }}
+            >
               {poll.title}
             </Typography>
 
@@ -219,10 +235,12 @@ const PollPage: React.FC<PollPageProps> = ({ poll: initialPoll, related, geo: in
               </Typography>
             )}
 
-            <Typography variant="body2" color="text.secondary" mt={2}>
-              {summary}
-              {placeSplit ? ` ${placeSplit}` : ''}
-            </Typography>
+            {(resultsHeadline(poll) || placeSplit) && (
+              <Typography variant="body2" color="text.secondary" mt={2} sx={{ wordBreak: 'break-word' }}>
+                {resultsHeadline(poll)}
+                {placeSplit ? ` ${placeSplit}` : ''}
+              </Typography>
+            )}
 
             <Box mt={3}>
               <PollVoting
@@ -284,7 +302,7 @@ const PollPage: React.FC<PollPageProps> = ({ poll: initialPoll, related, geo: in
             <Typography variant="h5" component="h2" mb={2}>
               More {poll.category.toLowerCase()} polls
             </Typography>
-            <Box display="grid" gridTemplateColumns={{ xs: '1fr', sm: '1fr 1fr' }} gap={2}>
+            <Box display="grid" gridTemplateColumns={{ xs: 'minmax(0, 1fr)', sm: 'repeat(2, minmax(0, 1fr))' }} gap={2}>
               {related.map((p) => (
                 <PollCard key={p.id} poll={p} />
               ))}

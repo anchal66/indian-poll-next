@@ -56,7 +56,7 @@ const PollVoting: React.FC<Props> = ({ poll, uid, isCreator = false, onRequireSi
 
   const toggle = (id: string) => {
     if (!canVote) return;
-    if (poll.requireSignIn && !uid) {
+    if (!uid) {
       onRequireSignIn();
       return;
     }
@@ -85,7 +85,7 @@ const PollVoting: React.FC<Props> = ({ poll, uid, isCreator = false, onRequireSi
       onError?.('This is a preview — publish the poll to start collecting votes.');
       return;
     }
-    if (poll.requireSignIn && !uid) {
+    if (!uid) {
       onRequireSignIn();
       return;
     }
@@ -406,7 +406,7 @@ const PollVoting: React.FC<Props> = ({ poll, uid, isCreator = false, onRequireSi
           )}
         </Box>
 
-        {canVote && tapToVote && !(poll.requireSignIn && !uid) ? (
+        {canVote && tapToVote && uid ? (
           submitting ? (
             <CircularProgress size={22} />
           ) : (
@@ -419,13 +419,13 @@ const PollVoting: React.FC<Props> = ({ poll, uid, isCreator = false, onRequireSi
             variant="contained"
             size="large"
             onClick={() => submit()}
-            disabled={submitting || (!(poll.requireSignIn && !uid) && selected.length === 0)}
-            startIcon={poll.requireSignIn && !uid ? <LockIcon /> : undefined}
+            disabled={submitting || (!!uid && selected.length === 0)}
+            startIcon={!uid ? <LockIcon /> : undefined}
             sx={{ minWidth: 160 }}
           >
             {submitting ? (
               <CircularProgress size={22} color="inherit" />
-            ) : poll.requireSignIn && !uid ? (
+            ) : !uid ? (
               'Sign in to vote'
             ) : (
               'Submit vote'

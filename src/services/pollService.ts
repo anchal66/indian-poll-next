@@ -125,8 +125,8 @@ export const hasUserVoted = (poll: Poll, uid: string | null) => {
   if (uid && poll.voters.includes(uid)) return true;
   const local = getLocalVote(poll.id);
   if (!local) return false;
-  // An anonymous vote from this device counts unless the poll needs sign-in.
-  return poll.requireSignIn ? !!uid && local.uid === uid : true;
+  // This person's own vote, or an anonymous one cast from this device before sign-in was required.
+  return local.uid === null || (!!uid && local.uid === uid);
 };
 
 /**
@@ -168,7 +168,7 @@ export const castVote = async (pollId: string, optionIds: string[], uid: string 
     const geoSnap = await tx.get(geoRef);
 
     if (isClosed(poll)) throw new Error('Voting has ended for this poll.');
-    if (poll.requireSignIn && !uid) throw new Error('Please sign in to vote on this poll.');
+    if (!uid) throw new Error('Please sign in to vote.');
     if (uid && poll.voters.includes(uid)) throw new Error('You have already voted on this poll.');
 
     const unique = Array.from(new Set(optionIds)).filter((id) => poll.options.some((o) => o.id === id));

@@ -69,7 +69,7 @@ Option order never changes after a poll is created, so option **indexes** are st
 3. adds the vote to its place's bucket in `stats/geo` and sets `last` to that place,
 4. for signed-in voters, writes the private ballot `votes/{uid}`.
 
-The rules check that these writes agree with each other: the ballot lists exactly the options that gained a vote, the place bucket gains exactly the same votes as the poll, and a place bucket can't change without a real vote in the same write. Anonymous voters are limited to one vote per browser; polls can require sign-in for one vote per Google account.
+The rules check that these writes agree with each other: the ballot lists exactly the options that gained a vote, the place bucket gains exactly the same votes as the poll, and a place bucket can't change without a real vote in the same write. Every vote needs sign-in, so each Google account votes once per poll; reading stays open to everyone. (`requireSignIn` is always true on new polls and no longer read.)
 
 ## Results by place
 

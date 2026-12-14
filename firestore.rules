@@ -18,13 +18,13 @@ service cloud.firestore {
       return (dv in [0, 1] && after.text == before.text && after.get('imageUrl', '') == before.get('imageUrl', '')) ? dv : -100;
     }
     // A vote adds between 1 and maxChoices votes in total, and never tampers with any option.
-    // A signed-in vote must also write the voter's private ballot (polls/{id}/votes/{uid}),
+    // Every vote is signed in and must also write the voter's private ballot (polls/{id}/votes/{uid}),
     // listing exactly as many options as gained a vote (the ballot rule checks which ones).
     function validVote(o, n, max, pollId) {
       let total = delta(o, n, 0) + delta(o, n, 1) + delta(o, n, 2) + delta(o, n, 3) + delta(o, n, 4) + delta(o, n, 5)
         + delta(o, n, 6) + delta(o, n, 7) + delta(o, n, 8) + delta(o, n, 9) + delta(o, n, 10) + delta(o, n, 11);
       return total >= 1 && total <= max
-        && (!signedIn() || getAfter(/databases/$(database)/documents/polls/$(pollId)/votes/$(request.auth.uid)).data.choices.size() == total);
+        && getAfter(/databases/$(database)/documents/polls/$(pollId)/votes/$(request.auth.uid)).data.choices.size() == total;
     }
 
     // ---- ballots: option k of the ballot must be an option that gained exactly one vote in this write ----
@@ -71,7 +71,8 @@ service cloud.firestore {
       let after = getAfter(/databases/$(database)/documents/polls/$(pollId)).data;
       let keys = request.resource.data.diff(oldGeo).affectedKeys();
       let k = request.resource.data.last;
-      return k is string
+      return signedIn()
+        && k is string
         && k.matches('^[A-Z]{2}(-[A-Z0-9]{1,3})?$')
         && keys.hasAny([k])
         && keys.hasOnly([k, 'last'])
@@ -95,6 +96,7 @@ service cloud.firestore {
         && (resource.data.get('endsAt', null) == null || resource.data.endsAt > request.time.toMillis());
     }
 
+    // Reading is open to everyone; every write (voting, commenting, liking, reporting, creating) needs sign-in.
     match /polls/{pollId} {
       // Polls are public: anyone can read them (needed for SSR, share images and embeds).
       allow read: if true;
@@ -120,8 +122,9 @@ service cloud.firestore {
         && !changed().hasAny(['creatorUid', 'url', 'voters', 'totalVoters', 'options'])
         && !changed().hasAny(modFields());
 
-      // Voting: anyone may update only the vote fields, adding exactly one voter.
-      allow update: if changed().hasOnly(['options', 'voters', 'totalVoters'])
+      // Voting: signed-in users only, updating only the vote fields and adding themselves as a voter once.
+      allow update: if signedIn()
+        && changed().hasOnly(['options', 'voters', 'totalVoters'])
         // (polls created before totalVoters existed get it initialised on their first vote)
         && request.resource.data.totalVoters == resource.data.get('totalVoters', request.resource.data.totalVoters - 1) + 1
         && request.resource.data.options.size() == resource.data.options.size()
@@ -129,17 +132,10 @@ service cloud.firestore {
         && pollOpen()
         && notHidden(resource.data)
         && validVote(resource.data.options, request.resource.data.options, resource.data.get('maxChoices', 1), pollId)
-        && (resource.data.get('requireSignIn', false) == false || signedIn())
-        && (
-          // signed-in voters must add their own uid exactly once
-          (signedIn()
-            && !(request.auth.uid in resource.data.get('voters', []))
-            && request.resource.data.voters.toSet().difference(resource.data.get('voters', []).toSet()) == [request.auth.uid].toSet()
-            && request.resource.data.voters.size() == resource.data.get('voters', []).size() + 1)
-          ||
-          // anonymous voters leave the voter list untouched
-          (!signedIn() && request.resource.data.get('voters', []) == resource.data.get('voters', []))
-        );
+        // the voter adds their own uid exactly once
+        && !(request.auth.uid in resource.data.get('voters', []))
+        && request.resource.data.voters.toSet().difference(resource.data.get('voters', []).toSet()) == [request.auth.uid].toSet()
+        && request.resource.data.voters.size() == resource.data.get('voters', []).size() + 1;
 
       allow delete: if isCreator();
 

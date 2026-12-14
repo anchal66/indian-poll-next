@@ -135,7 +135,7 @@ const VoteConfirm: React.FC<Props> = ({ poll, option: current, onCancel, onConfi
           <LockIcon sx={{ fontSize: 14 }} /> Votes are final and can&apos;t be changed later.
         </Typography>
 
-        <Box display="grid" gridTemplateColumns="1fr 1.4fr" gap={1.25} mt={2.5}>
+        <Box display="grid" gridTemplateColumns="minmax(0, 1fr) minmax(0, 1.4fr)" gap={1.25} mt={2.5}>
           <Button variant="outlined" color="inherit" size="large" onClick={onCancel} sx={{ borderColor: 'rgba(255,255,255,.18)' }}>
             Cancel
           </Button>

@@ -201,17 +201,21 @@ const PollDiscussion: React.FC<Props> = ({ poll, user, showSides, initialComment
         </Avatar>
         <Box flex={1} minWidth={0}>
           <Box display="flex" alignItems="center" gap={0.75} flexWrap="wrap">
-            <Typography fontWeight={700} fontSize={14}>
+            {/* Name and time stay together; badges wrap after them. */}
+            <Typography fontWeight={700} fontSize={14} sx={{ wordBreak: 'break-word' }}>
               {c.name}
+              {now && (
+                <Typography component="time" variant="caption" color="text.secondary" fontWeight={500} dateTime={new Date(c.createdAt).toISOString()} sx={{ whiteSpace: 'nowrap' }}>
+                  {' · '}
+                  {timeAgo(c.createdAt, now)}
+                </Typography>
+              )}
             </Typography>
             {c.uid === poll.creatorUid && <Chip size="small" label="Poll creator" sx={{ height: 20, fontSize: 11 }} />}
             {sideBadge(c)}
-            <Typography variant="caption" color="text.secondary" component="time" dateTime={new Date(c.createdAt).toISOString()}>
-              {now ? `· ${timeAgo(c.createdAt, now)}` : ''}
-            </Typography>
           </Box>
           <Typography
-            sx={{ whiteSpace: 'pre-line', wordBreak: 'break-word', mt: 0.5, fontSize: 15, ...(c.mod === 'hidden' ? { opacity: 0.55, textDecoration: 'line-through' } : {}) }}
+            sx={{ whiteSpace: 'pre-line', wordBreak: 'break-word', overflowWrap: 'anywhere', mt: 0.5, fontSize: 15, ...(c.mod === 'hidden' ? { opacity: 0.55, textDecoration: 'line-through' } : {}) }}
           >
             {c.text}
           </Typography>
@@ -279,7 +283,7 @@ const PollDiscussion: React.FC<Props> = ({ poll, user, showSides, initialComment
           <Typography variant="overline" color="text.secondary">
             Strongest argument from each side
           </Typography>
-          <Box display="grid" gridTemplateColumns={{ xs: '1fr', sm: strongest.length > 1 ? '1fr 1fr' : '1fr' }} gap={1.5} mt={0.5}>
+          <Box display="grid" gridTemplateColumns={{ xs: 'minmax(0, 1fr)', sm: strongest.length > 1 ? 'repeat(2, minmax(0, 1fr))' : 'minmax(0, 1fr)' }} gap={1.5} mt={0.5}>
             {strongest.slice(0, 4).map(({ index, comment }) => (
               <Box
                 key={comment.id}

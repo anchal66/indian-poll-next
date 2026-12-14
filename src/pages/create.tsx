@@ -10,12 +10,10 @@ import {
   Chip,
   CircularProgress,
   Container,
-  FormControlLabel,
   IconButton,
   InputAdornment,
   MenuItem,
   Paper,
-  Switch,
   TextField,
   Tooltip,
   Typography,
@@ -106,7 +104,6 @@ const CreatePoll: React.FC = () => {
   const [duration, setDuration] = useState(DEFAULT_DURATION);
   const [customEnd, setCustomEnd] = useState('');
   const [resultsVisibility, setResultsVisibility] = useState<ResultsVisibility>('always');
-  const [requireSignIn, setRequireSignIn] = useState(false);
   const [maxChoices, setMaxChoices] = useState(2);
   const [accent, setAccent] = useState(ACCENTS[0]);
   const [sharingMessage, setSharingMessage] = useState('');
@@ -229,7 +226,7 @@ const CreatePoll: React.FC = () => {
     type,
     options: options.map((o, i) => ({ ...o, text: o.text || (o.imageUrl ? '' : `Option ${i + 1}`) })),
     imageUrl,
-    requireSignIn: false,
+    requireSignIn: true,
     maxChoices,
     resultsVisibility,
     endsAt,
@@ -266,7 +263,8 @@ const CreatePoll: React.FC = () => {
         type,
         options: options.map((o) => ({ id: o.id, text: o.text.trim(), votes: 0, ...(o.imageUrl ? { imageUrl: o.imageUrl } : {}) })),
         imageUrl,
-        requireSignIn,
+        // Everyone signs in to vote (one person, one vote); kept on the poll for older readers of the field.
+        requireSignIn: true,
         maxChoices: type === 'multiple' ? Math.min(maxChoices, options.length) : 1,
         resultsVisibility,
         endsAt: duration > 0 ? Date.now() + duration : endsAt,
@@ -307,12 +305,12 @@ const CreatePoll: React.FC = () => {
       </Typography>
 
       {!loading && !user && (
-        <Alert severity="info" sx={{ mb: 3 }} action={<Button color="inherit" onClick={googleSignIn}>Sign in</Button>}>
+        <Alert severity="info" sx={{ mb: 3 }} action={<Button color="inherit" onClick={googleSignIn} sx={{ whiteSpace: 'nowrap' }}>Sign in</Button>}>
           Sign in with Google to upload images and publish your poll. You can start filling it in now.
         </Alert>
       )}
 
-      <Box component="form" onSubmit={handleSubmit} display="grid" gridTemplateColumns={{ xs: '1fr', md: '1.25fr 1fr' }} gap={3} alignItems="start">
+      <Box component="form" onSubmit={handleSubmit} display="grid" gridTemplateColumns={{ xs: 'minmax(0, 1fr)', md: 'minmax(0, 1.25fr) minmax(0, 1fr)' }} gap={3} alignItems="start">
         <Box display="flex" flexDirection="column" gap={3}>
           <Section step={1} title="Poll type">
             <Box display="grid" gridTemplateColumns={{ xs: '1fr 1fr', sm: 'repeat(4, 1fr)' }} gap={1.5}>
@@ -354,7 +352,7 @@ const CreatePoll: React.FC = () => {
           <Section step={2} title="Your question">
             <TextField
               label="Question"
-              placeholder="e.g. Who will win the 2029 Lok Sabha election?"
+              placeholder="e.g. Who will win IPL 2027?"
               value={title}
               onChange={(e) => setTitle(e.target.value.slice(0, 140))}
               fullWidth
@@ -513,7 +511,7 @@ const CreatePoll: React.FC = () => {
           </Section>
 
           <Section step={4} title="Settings">
-            <Box display="grid" gridTemplateColumns={{ xs: '1fr', sm: '1fr 1fr' }} gap={2}>
+            <Box display="grid" gridTemplateColumns={{ xs: 'minmax(0, 1fr)', sm: 'repeat(2, minmax(0, 1fr))' }} gap={2}>
               <TextField select label="Poll closes" value={duration} onChange={(e) => setDuration(Number(e.target.value))}>
                 {DURATIONS.map((d) => (
                   <MenuItem key={d.label} value={d.ms}>
@@ -564,18 +562,6 @@ const CreatePoll: React.FC = () => {
                 </Box>
               )}
             </Box>
-            <FormControlLabel
-              sx={{ mt: 1.5 }}
-              control={<Switch checked={requireSignIn} onChange={(e) => setRequireSignIn(e.target.checked)} />}
-              label={
-                <Box>
-                  <Typography>Require Google sign-in to vote</Typography>
-                  <Typography variant="caption" color="text.secondary">
-                    One vote per person — stronger protection against repeat voting.
-                  </Typography>
-                </Box>
-              }
-            />
             <Typography fontWeight={600} mt={2} mb={1}>
               Accent colour
             </Typography>
@@ -598,7 +584,7 @@ const CreatePoll: React.FC = () => {
           <Section step={5} title="Sharing">
             <TextField
               label="Share message"
-              placeholder={`🗳️ ${title || 'Your question'} — vote now on Indian Votes!`}
+              placeholder={title ? `🗳️ ${title} — vote now!` : '🗳️ Vote now on Indian Votes!'}
               value={sharingMessage}
               onChange={(e) => setSharingMessage(e.target.value.slice(0, 280))}
               multiline
@@ -624,7 +610,7 @@ const CreatePoll: React.FC = () => {
             />
           </Section>
 
-          <Box display="flex" justifyContent="flex-end" gap={2} alignItems="center" flexWrap="wrap">
+          <Box display="flex" justifyContent="flex-end" gap={2} alignItems="center" flexWrap="wrap" sx={{ '& > button': { width: { xs: '100%', sm: 'auto' } } }}>
             {triedSubmit && problems.length > 0 && (
               <Typography color="error" variant="body2">
                 {problems[0]}

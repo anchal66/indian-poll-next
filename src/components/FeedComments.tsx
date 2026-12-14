@@ -7,6 +7,7 @@ import { Avatar, Box, ButtonBase, CircularProgress, InputBase, Typography, alpha
 import type { Poll } from '../types/poll';
 import { COMMENT_MAX, checkCommentText, fetchCommentPreview, postComment, type PollComment } from '../services/commentService';
 import { isClosed, optionColor, optionLabel } from '../lib/pollUtils';
+import MoreText from './MoreText';
 
 interface Props {
   poll: Poll;
@@ -109,13 +110,21 @@ const FeedComments = forwardRef<FeedCommentsHandle, Props>(({ poll, user, onSign
           borderRadius: 1,
           fontSize: 11.5,
           fontWeight: 700,
-          verticalAlign: 'middle',
+          display: 'inline-block',
+          // name and badge share the row and shrink together
+          flexShrink: 1,
+          minWidth: 64,
+          maxWidth: '45%',
+          overflow: 'hidden',
+          textOverflow: 'ellipsis',
+          verticalAlign: 'text-bottom',
+          lineHeight: 1.6,
           color: optionColor(i),
           bgcolor: alpha(optionColor(i), 0.12),
           whiteSpace: 'nowrap',
         }}
       >
-        voted {optionLabel(o, i).slice(0, 24)}
+        voted {optionLabel(o, i)}
       </Box>
     );
   };
@@ -132,16 +141,24 @@ const FeedComments = forwardRef<FeedCommentsHandle, Props>(({ poll, user, onSign
           <Avatar src={c.photo || undefined} alt="" sx={{ width: 24, height: 24, fontSize: 12, mt: 0.25 }}>
             {c.name[0]}
           </Avatar>
-          <Typography variant="body2" sx={{ flex: 1, minWidth: 0, wordBreak: 'break-word', display: '-webkit-box', WebkitLineClamp: 3, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>
-            <b>{c.name}</b>
-            {side(c)} {c.text}
-            {c.mod === 'pending' && (
-              <Typography component="span" variant="caption" color="text.secondary">
-                {' '}
-                · being checked, only you can see it
+          <Box flex={1} minWidth={0}>
+            {/* Name and side on one line, so the comment itself always shows. */}
+            <Box display="flex" alignItems="center" minWidth={0}>
+              <Typography variant="body2" fontWeight={700} noWrap sx={{ minWidth: 0, flexShrink: 1 }}>
+                {c.name}
               </Typography>
-            )}
-          </Typography>
+              {side(c)}
+            </Box>
+            <MoreText variant="body2" lines={2}>
+              {c.text}
+              {c.mod === 'pending' && (
+                <Typography component="span" variant="caption" color="text.secondary">
+                  {' '}
+                  · being checked, only you can see it
+                </Typography>
+              )}
+            </MoreText>
+          </Box>
         </Box>
       ))}
 

@@ -26,11 +26,12 @@ import { compactNumber, isClosed, SITE_NAME, SITE_URL, siteCardPath, tagPath, tr
 
 type Sort = 'trending' | 'new' | 'ending' | 'top';
 
-const SORTS: { value: Sort; label: string; Icon: typeof WhatshotIcon }[] = [
-  { value: 'trending', label: 'Trending', Icon: WhatshotIcon },
-  { value: 'new', label: 'Latest', Icon: NewIcon },
-  { value: 'ending', label: 'Ending soon', Icon: TimerIcon },
-  { value: 'top', label: 'Most voted', Icon: TrophyIcon },
+// `short` is used on phones, where four full labels don't fit in one row.
+const SORTS: { value: Sort; label: string; short: string; Icon: typeof WhatshotIcon }[] = [
+  { value: 'trending', label: 'Trending', short: 'Trending', Icon: WhatshotIcon },
+  { value: 'new', label: 'Latest', short: 'Latest', Icon: NewIcon },
+  { value: 'ending', label: 'Ending soon', short: 'Ending', Icon: TimerIcon },
+  { value: 'top', label: 'Most voted', short: 'Top', Icon: TrophyIcon },
 ];
 
 const PAGE = 12;
@@ -237,12 +238,12 @@ const Home: React.FC<HomeProps> = ({ initialPolls, generatedAt }) => {
     </Box>
   );
 
-  const searchField = (inputRef?: React.Ref<HTMLInputElement>) => (
+  const searchField = (inputRef?: React.Ref<HTMLInputElement>, placeholder = 'Search polls or #tags') => (
     <TextField
       size="small"
       fullWidth
       inputRef={inputRef}
-      placeholder="Search polls or #tags"
+      placeholder={placeholder}
       value={search}
       onChange={(e) => setSearch(e.target.value)}
       InputProps={{
@@ -299,8 +300,8 @@ const Home: React.FC<HomeProps> = ({ initialPolls, generatedAt }) => {
         }}
       >
         {/* ---------------- Left: search, feeds, topics ---------------- */}
-        <Box component="nav" aria-label="Feeds" display={{ xs: 'none', md: 'flex' }} flexDirection="column" gap={2.5} sx={{ position: 'sticky', top: 88, maxHeight: 'calc(100vh - 100px)', overflowY: 'auto', pb: 2, scrollbarWidth: 'none' }}>
-          {searchField()}
+        <Box component="nav" aria-label="Feeds" className="iv-thin-scroll" display={{ xs: 'none', md: 'flex' }} flexDirection="column" gap={2.5} sx={{ position: 'sticky', top: 88, maxHeight: 'calc(100vh - 100px)', pb: 2, pr: 0.5, '& > *': { flexShrink: 0 } }}>
+          {searchField(undefined, 'Search polls')}
           <Box display="flex" flexDirection="column" gap={0.25}>
             {SORTS.map(({ value, label, Icon }) => {
               const active = sort === value;
@@ -373,7 +374,7 @@ const Home: React.FC<HomeProps> = ({ initialPolls, generatedAt }) => {
               <InputBase
                 value={question}
                 onChange={(e) => setQuestion(e.target.value)}
-                placeholder="What do you want to ask India?"
+                placeholder="Ask India a question…"
                 inputProps={{ 'aria-label': 'Your poll question', maxLength: 140 }}
                 sx={{ flex: 1, minWidth: 0, fontSize: { xs: 16, sm: 18 }, px: 2, py: 1, borderRadius: 999, bgcolor: 'rgba(255,255,255,.04)', border: '1px solid rgba(255,255,255,.06)' }}
               />
@@ -423,8 +424,19 @@ const Home: React.FC<HomeProps> = ({ initialPolls, generatedAt }) => {
             }}
           >
             <Tabs value={sort} onChange={(_, v) => setSort(v)} variant="fullWidth" sx={{ minHeight: 48 }}>
-              {SORTS.map(({ value, label }) => (
-                <Tab key={value} value={value} label={label} sx={{ minHeight: 48, minWidth: 0, px: 0.5, whiteSpace: 'nowrap', fontSize: { xs: 13.5, sm: 15 } }} />
+              {SORTS.map(({ value, label, short }) => (
+                <Tab
+                  key={value}
+                  value={value}
+                  aria-label={label}
+                  label={
+                    <>
+                      <Box component="span" display={{ xs: 'inline', sm: 'none' }}>{short}</Box>
+                      <Box component="span" display={{ xs: 'none', sm: 'inline' }}>{label}</Box>
+                    </>
+                  }
+                  sx={{ minHeight: 48, minWidth: 0, px: 0.5, whiteSpace: 'nowrap', fontSize: { xs: 14, sm: 15 } }}
+                />
               ))}
             </Tabs>
           </Box>
@@ -503,7 +515,7 @@ const Home: React.FC<HomeProps> = ({ initialPolls, generatedAt }) => {
         </Box>
 
         {/* ---------------- Right: pitch, trending tags, about ---------------- */}
-        <Box component="aside" display={{ xs: 'none', lg: 'flex' }} flexDirection="column" gap={2} sx={{ position: 'sticky', top: 88, maxHeight: 'calc(100vh - 100px)', overflowY: 'auto', pb: 2, scrollbarWidth: 'none', '&::-webkit-scrollbar': { display: 'none' } }}>
+        <Box component="aside" className="iv-thin-scroll" display={{ xs: 'none', lg: 'flex' }} flexDirection="column" gap={2} sx={{ position: 'sticky', top: 88, maxHeight: 'calc(100vh - 100px)', pb: 2, pr: 0.5, '& > *': { flexShrink: 0 } }}>
           {intro('h1')}
 
           {trendingTags.length > 0 && (

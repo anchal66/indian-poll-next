@@ -16,6 +16,7 @@ import ShareButton from './ShareButton';
 import ShareDialog from './ShareDialog';
 import ShareIcon from './ShareIcon';
 import FeedComments, { type FeedCommentsHandle } from './FeedComments';
+import MoreText from './MoreText';
 
 interface Props {
   poll: Poll;
@@ -97,13 +98,9 @@ const FeedPost: React.FC<Props> = ({ poll, user, onRequireSignIn, onVoted, onErr
         {poll.title}
       </Typography>
       {poll.description && (
-        <Typography
-          color="text.secondary"
-          mt={0.75}
-          sx={{ display: '-webkit-box', WebkitLineClamp: 3, WebkitBoxOrient: 'vertical', overflow: 'hidden', whiteSpace: 'pre-line' }}
-        >
+        <MoreText color="text.secondary" mt={0.75} lines={3} sx={{ whiteSpace: 'pre-line' }}>
           {poll.description}
-        </Typography>
+        </MoreText>
       )}
       {poll.tags.length > 0 && (
         <Box display="flex" flexWrap="wrap" columnGap={1.25} mt={0.75}>
