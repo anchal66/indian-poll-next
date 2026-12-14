@@ -7,6 +7,8 @@ import { ImageResponse } from 'next/og';
 import sharp from 'sharp';
 import { buildShareImage, fontList, parseFormat, SHARE_IMAGE_CACHE, type FontData } from '../../../lib/og/render';
 
+export const config = { maxDuration: 30 };
+
 const FONT_DIR = path.join(process.cwd(), 'src/assets/fonts');
 let fonts: Promise<FontData> | null = null;
 const loadFonts = () =>
@@ -30,10 +32,17 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     res.redirect(308, `/api/og-jpg/${encodeURIComponent(slug)}?format=${format}`);
     return;
   }
+  const t0 = Date.now();
+  const lap = (step: string) => console.log(`og-jpg ${slug} ${step} +${Date.now() - t0}ms`);
   try {
     const { element, size, found } = await buildShareImage(slug, format);
-    const png = await new ImageResponse(element, { ...size, fonts: fontList(await loadFonts()), emoji: 'twemoji' }).arrayBuffer();
+    lap('data');
+    const f = fontList(await loadFonts());
+    lap('fonts');
+    const png = await new ImageResponse(element, { ...size, fonts: f, emoji: 'twemoji' }).arrayBuffer();
+    lap('png');
     const jpeg = await sharp(Buffer.from(png)).flatten({ background: '#0B0F1A' }).jpeg({ quality: 82, mozjpeg: true }).toBuffer();
+    lap('jpeg');
     res.setHeader('Content-Type', 'image/jpeg');
     res.setHeader('Cache-Control', found ? SHARE_IMAGE_CACHE : 'public, max-age=60');
     res.status(found ? 200 : 404).send(jpeg);
