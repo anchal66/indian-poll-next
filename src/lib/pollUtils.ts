@@ -120,6 +120,9 @@ export const pollUrl = (slug: string, source?: string) =>
 export const ogImageUrl = (slug: string, format: 'card' | 'story' | 'square' | 'states' = 'card', v?: number) =>
   `/api/og/${encodeURIComponent(slug)}?format=${format}${v !== undefined ? `&v=${v}` : ''}`;
 
+/** Compact JPEG card used for link previews (og:image). Stable per poll so it stays cached. */
+export const previewImageUrl = (slug: string) => `/api/og-jpg/${encodeURIComponent(slug)}?format=card`;
+
 /** Display label for an option; image-only options have no text. */
 export const optionLabel = (o: Pick<PollOption, 'text'>, index: number) => o.text?.trim() || `Option ${index + 1}`;
 

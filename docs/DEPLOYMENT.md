@@ -23,8 +23,18 @@ The Firebase web config (API key included) is public by design: it identifies th
 ## Vercel
 
 - Framework preset: Next.js; Node version comes from `engines` in `package.json` (22.x).
-- No environment variables are required (defaults point at `indianvotes-app`). Variables set in Vercel override the defaults.
+- Environment variables:
+  - `GEMINI_API_KEY` (Production): enables the poll-creation assistant. Use a key created for this project in [Google AI Studio](https://aistudio.google.com/apikey), ideally restricted to the Generative Language API. Without it the assistant is off and everything else works.
+  - Firebase settings are optional (defaults point at `indianvotes-app`); variables set in Vercel override the defaults.
 - Optional: set `NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN=www.indianvotes.com` so sign-in runs through the `/__/auth` proxy on our own domain. This makes redirect sign-in reliable in Safari and in Instagram/Facebook/WhatsApp in-app browsers. Before switching, add `https://www.indianvotes.com/__/auth/handler` to the OAuth client's *Authorized redirect URIs* in Google Cloud Console → APIs & Services → Credentials.
+
+## Vector index
+
+"Similar polls" uses Firestore vector search on `pollVectors.embedding` (768 dimensions, cosine). The index is defined in `firestore.indexes.json`; deploy it to a new project with:
+
+```bash
+npx firebase-tools@13 deploy --only firestore:indexes --project <project-id>
+```
 
 ## Order of a release that changes data or rules
 
@@ -35,6 +45,10 @@ When a change adds new Firestore writes (new collections, new fields checked by 
 3. Then push the code to `main`.
 
 Rules must be live before the new client code, otherwise the new writes are rejected.
+
+## Link previews
+
+Crawlers give up after a few seconds and then show the site icon instead. Each poll therefore has one stable preview URL (`/api/og-jpg/<slug>?format=card`) that is cached at the CDN (`stale-while-revalidate`), pre-rendered when the poll is published and whenever its Share dialog opens. Apps cache previews per link: a link shared before a fix keeps its old preview in that app, while new shares (or the same link with different UTM parameters) pick up the new image.
 
 ## After launch: SEO checklist
 

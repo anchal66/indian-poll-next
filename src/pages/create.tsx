@@ -40,7 +40,7 @@ import { useSnackbar } from '../context/SnackbarContext';
 import ImageDropzone from '../components/ImageDropzone';
 import PollVoting from '../components/PollVoting';
 import { ACCENTS, CATEGORIES, POLL_TYPE_LABELS, type NewPoll, type Poll, type PollOption, type PollType, type ResultsVisibility } from '../types/poll';
-import { randomId, slugify, SITE_URL } from '../lib/pollUtils';
+import { previewImageUrl, randomId, slugify, SITE_URL } from '../lib/pollUtils';
 
 const TYPE_CARDS: { type: PollType; icon: React.ReactNode; desc: string }[] = [
   { type: 'single', icon: <RadioButtonCheckedIcon />, desc: 'Pick one answer' },
@@ -272,6 +272,8 @@ const CreatePoll: React.FC = () => {
           .catch(() => null);
       }
       await createPoll(data, embedding);
+      // Render the link-preview image now, so the first share already finds it cached.
+      fetch(previewImageUrl(slug)).catch(() => undefined);
       showMessage('Poll published! Now share it 🚀', 'success');
       router.push(`/${slug}`);
     } catch (e: any) {

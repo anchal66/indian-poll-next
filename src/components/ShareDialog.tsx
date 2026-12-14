@@ -32,7 +32,7 @@ import IosShareIcon from '@mui/icons-material/IosShare';
 import InstagramIcon from '@mui/icons-material/Instagram';
 import QRCode from 'qrcode';
 import type { Poll } from '../types/poll';
-import { ogImageUrl, pollUrl, SITE_NAME } from '../lib/pollUtils';
+import { ogImageUrl, pollUrl, previewImageUrl, SITE_NAME } from '../lib/pollUtils';
 import { useSnackbar } from '../context/SnackbarContext';
 
 type Format = 'card' | 'square' | 'story' | 'states';
@@ -83,7 +83,9 @@ const ShareDialog: React.FC<Props> = ({ open, onClose, poll, votedFor, hasPlaces
 
   useEffect(() => setOrigin(window.location.origin), []);
   // Cache-bust on vote count so previews show fresh numbers.
-  const imgSrc = `${origin}${ogImageUrl(poll.url, format, poll.totalVoters)}`;
+  // The link card uses the same URL as the page's og:image, so opening this dialog warms the
+  // cache that WhatsApp/X/Facebook will read when the link is shared.
+  const imgSrc = `${origin}${format === 'card' ? previewImageUrl(poll.url) : ogImageUrl(poll.url, format, poll.totalVoters)}`;
   useEffect(() => setImgLoaded(false), [imgSrc]);
 
   const link = (source?: string) => pollUrl(poll.url, source);

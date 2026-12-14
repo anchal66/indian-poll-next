@@ -42,6 +42,8 @@ const commonHeaders = [
 const nextConfig = {
   reactStrictMode: true,
   poweredByHeader: false,
+  // The JPEG share-image function reads these fonts from disk.
+  outputFileTracingIncludes: { '/api/og-jpg/[url]': ['./src/assets/fonts/**'] },
   // Serve Firebase's sign-in helper from our own domain (set NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN to the
   // site's domain). Needed for redirect sign-in in browsers that block third-party storage
   // (Safari, Chrome, and the in-app browsers of Instagram/Facebook/WhatsApp).

@@ -77,10 +77,23 @@ A comment copies `choices` from the author's ballot; the rules compare it agains
 
 Comments load live (latest 200) on the client. The latest 50 are also fetched at build/revalidation time via REST so they appear in the page HTML and in the `QAPage` structured data.
 
+## Smart creation (Gemini)
+
+`/api/assist` (Node) requires a Firebase ID token (verified with Google's public keys) and is throttled per user. For the question, description and options it:
+
+1. creates a 768-dimension embedding with `gemini-embedding-2` (`SEMANTIC_SIMILARITY`),
+2. finds the nearest polls with Firestore vector search on `pollVectors` and returns those with cosine similarity ≥ 0.78,
+3. asks `gemini-3.5-flash-lite` for a category (constrained to the fixed list by a response schema) and up to four tags.
+
+The poll text is treated as data in the prompt, and the output is validated. When a poll is published, the client stores its embedding in `pollVectors/{pollId}` (rules: only the poll's creator, only alongside the poll). Poll pages use stored vectors to pick related polls, so page rendering never calls Gemini. The API key lives only in the server environment.
+
 ## Rendering and SEO
 
 Poll, home and category pages use incremental static regeneration and read Firestore through the REST helpers in `lib/firestoreRest.ts`. Once loaded, the client subscribes for live updates. Share tags are set per page with `key`s; `_app.tsx` holds the site-wide defaults that pages replace.
 
 ## Share images
 
-`/api/og/<slug>` renders PNGs with `next/og` on the Edge runtime (fonts in `src/assets/fonts`, including Devanagari). Hidden results are never drawn. `/api/og-jpg/<slug>` fetches the PNG from the site itself and re-encodes it as JPEG with `sharp`; poll pages use it for `og:image` because WhatsApp drops large preview images.
+Layouts live in `src/lib/og/render.tsx` (`next/og`, fonts in `src/assets/fonts` including Devanagari). Hidden results are never drawn.
+
+- `/api/og/<slug>` (Edge) returns PNGs for the Share dialog and downloads.
+- `/api/og-jpg/<slug>?format=card` (Node) renders and compresses to JPEG in one step; it is the page's `og:image`. It has one canonical URL per poll (other query strings redirect to it) and is cached with `stale-while-revalidate`, so crawlers get a cached image instead of waiting for a render.

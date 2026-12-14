@@ -6,7 +6,7 @@ import { embed, geminiConfigured, pollMeaningText, suggestCategoryAndTags } from
 import { fetchSimilarPolls } from '../../lib/firestoreRest';
 
 /** Polls at least this similar are shown as "already asked". */
-const SIMILAR_THRESHOLD = 0.8;
+const SIMILAR_THRESHOLD = 0.78;
 const MAX_PER_MINUTE = 20;
 
 // Best-effort per-user throttle (per server instance).

@@ -17,6 +17,10 @@ Next.js 15 (pages router) · React 18 · MUI · Firebase (Auth, Firestore, Stora
 - Live preview while creating, custom share message and link
 - Creator dashboard: stats, close/reopen, CSV export, delete
 
+### Smart creation (Gemini)
+- While you type a question, the creator suggests a **category and tags** and warns if **a poll asking the same thing already exists**, even when it's worded differently or in Hinglish
+- Poll pages show **related polls by meaning**, not just by category
+
 ### Results
 - Real-time results with atomic, tamper-proof voting
 - **Results by state and country**: every vote is added to its state's (or country's) tally using approximate location from the hosting provider. Places with fewer than 3 voters are grouped so no individual vote can be singled out.
@@ -38,7 +42,7 @@ Next.js 15 (pages router) · React 18 · MUI · Firebase (Auth, Firestore, Stora
   | `story` | 1080×1920 | Instagram / WhatsApp Status |
   | `states` | 1080×1350 | How each state voted |
 
-- Link previews use a compact JPEG version (`/api/og-jpg/<slug>`) so WhatsApp shows them
+- Link previews use a compact JPEG (`/api/og-jpg/<slug>`, ~60 KB) at one stable URL per poll, cached at the CDN and pre-rendered when a poll is published or shared, so WhatsApp, X and Facebook get it instantly
 - One-tap WhatsApp, X, Facebook, LinkedIn, Telegram, Reddit, email and native share; image sharing through the phone's share sheet
 - QR codes and an embeddable live widget (`/embed/<slug>`)
 

@@ -8,7 +8,7 @@ import LockIcon from '@mui/icons-material/LockOutlined';
 import BarChartIcon from '@mui/icons-material/BarChart';
 import { useAuth } from '../services/authService';
 import { hasUserVoted, subscribeGeo, subscribePoll } from '../services/pollService';
-import { fetchComments, fetchGeoStats, fetchPollByUrl, fetchPollsByCategory } from '../lib/firestoreRest';
+import { fetchComments, fetchGeoStats, fetchPollByUrl, fetchPollsByCategory, fetchPollVector, fetchSimilarPolls } from '../lib/firestoreRest';
 import { normalizeComment, type PollComment } from '../services/commentService';
 import { biggestSplit, summarizeGeo, type GeoStats } from '../lib/geo';
 import PollDiscussion from '../components/PollDiscussion';
@@ -21,7 +21,7 @@ import Countdown from '../components/Countdown';
 import Confetti from '../components/Confetti';
 import type { Poll, PollOption } from '../types/poll';
 import { POLL_TYPE_LABELS, categorySlug } from '../types/poll';
-import { canSeeResults, formatPercent, isClosed, ogImageUrl, optionLabel, SITE_NAME, SITE_URL, totalVotes } from '../lib/pollUtils';
+import { canSeeResults, formatPercent, isClosed, previewImageUrl, optionLabel, SITE_NAME, SITE_URL, totalVotes } from '../lib/pollUtils';
 
 interface PollPageProps {
   poll: Poll;
@@ -77,7 +77,8 @@ const PollPage: React.FC<PollPageProps> = ({ poll: initialPoll, related, geo: in
 
   const pageUrl = `${SITE_URL}/${poll.url}`;
   // JPEG version of the share card for link previews (small enough for WhatsApp).
-  const ogImage = `${SITE_URL}${ogImageUrl(poll.url, 'card', poll.totalVoters).replace('/api/og/', '/api/og-jpg/')}`;
+  // One stable preview link per poll, so crawlers almost always hit the CDN cache (see SHARE_IMAGE_CACHE).
+  const ogImage = `${SITE_URL}${previewImageUrl(poll.url)}`;
   const summary = resultsSummary(poll);
   const description = `${poll.description ? `${poll.description.slice(0, 120).trim()} – ` : ''}${summary}`.slice(0, 300);
   const resultsPublic = poll.resultsVisibility === 'always' || isClosed(poll);
@@ -316,14 +317,24 @@ export const getStaticProps: GetStaticProps<PollPageProps> = async ({ params }) 
   try {
     const poll = await fetchPollByUrl(url);
     if (!poll) return { notFound: true, revalidate: 30 };
+    // Related polls: closest in meaning first (stored vectors, no AI call), topped up from the same category.
     let related: Poll[] = [];
     try {
-      related = (await fetchPollsByCategory(poll.category, 30))
-        .filter((p) => p.id !== poll.id)
-        .sort((a, b) => b.totalVoters - a.totalVoters)
-        .slice(0, 4);
+      const vec = await fetchPollVector(poll.id);
+      if (vec) related = (await fetchSimilarPolls(vec, { limit: 4, excludeId: poll.id })).filter((s) => s.similarity >= 0.6).map((s) => s.poll);
     } catch {
-      /* related polls are optional */
+      /* fall back to category */
+    }
+    if (related.length < 4) {
+      try {
+        const seen = new Set([poll.id, ...related.map((p) => p.id)]);
+        related = [
+          ...related,
+          ...(await fetchPollsByCategory(poll.category, 30)).filter((p) => !seen.has(p.id)).sort((a, b) => b.totalVoters - a.totalVoters),
+        ].slice(0, 4);
+      } catch {
+        /* related polls are optional */
+      }
     }
     // Results by place and the latest comments are optional extras: the page still renders without them.
     const [geo, comments] = await Promise.all([
