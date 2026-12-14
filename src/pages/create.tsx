@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import Head from 'next/head';
 import { useRouter } from 'next/router';
+import Link from 'next/link';
 import {
   Alert,
   Autocomplete,
@@ -30,8 +31,11 @@ import ArrowDownIcon from '@mui/icons-material/KeyboardArrowDown';
 import AddIcon from '@mui/icons-material/Add';
 import CheckIcon from '@mui/icons-material/Check';
 import RocketIcon from '@mui/icons-material/RocketLaunchOutlined';
+import AutoAwesomeIcon from '@mui/icons-material/AutoAwesome';
+import OpenInNewIcon from '@mui/icons-material/OpenInNew';
 import { useAuth } from '../services/authService';
 import { createPoll, isPollUrlUnique } from '../services/pollService';
+import { requestAssist, type AssistResponse } from '../services/assistService';
 import { useSnackbar } from '../context/SnackbarContext';
 import ImageDropzone from '../components/ImageDropzone';
 import PollVoting from '../components/PollVoting';
@@ -92,8 +96,13 @@ const CreatePoll: React.FC = () => {
   const [description, setDescription] = useState('');
   const [imageUrl, setImageUrl] = useState('');
   const [options, setOptions] = useState<PollOption[]>([newOption(), newOption()]);
-  const [category, setCategory] = useState<string>('Politics');
+  const [category, setCategory] = useState<string>('Other');
+  const [categoryTouched, setCategoryTouched] = useState(false);
   const [tags, setTags] = useState<string[]>([]);
+  // AI assistant: similar existing polls + suggested category/tags, for the inputs in `assistFor`.
+  const [assist, setAssist] = useState<AssistResponse | null>(null);
+  const [assistFor, setAssistFor] = useState('');
+  const [assistLoading, setAssistLoading] = useState(false);
   const [duration, setDuration] = useState(DEFAULT_DURATION);
   const [customEnd, setCustomEnd] = useState('');
   const [resultsVisibility, setResultsVisibility] = useState<ResultsVisibility>('always');
@@ -155,6 +164,42 @@ const CreatePoll: React.FC = () => {
     if (duration === -1 && (!endsAt || endsAt < Date.now() + 60e3)) p.push('Pick an end date in the future.');
     return p;
   }, [title, filledOptions.length, needsImages, options, slug, slugState, duration, endsAt]);
+
+  // What the assistant looks at; a change re-runs it (debounced).
+  const assistInput = useMemo(
+    () => ({ title: title.trim(), description: description.trim().slice(0, 300), options: options.map((o) => o.text.trim()).filter(Boolean) }),
+    [title, description, options],
+  );
+  const assistKey = JSON.stringify(assistInput);
+  useEffect(() => {
+    if (!user || assistInput.title.length < 12 || assistKey === assistFor) return;
+    const ctrl = new AbortController();
+    const t = setTimeout(async () => {
+      setAssistLoading(true);
+      try {
+        const r = await requestAssist(user, assistInput, ctrl.signal);
+        if (r) {
+          setAssist(r);
+          setAssistFor(assistKey);
+        }
+      } catch {
+        /* the assistant is optional */
+      } finally {
+        if (!ctrl.signal.aborted) setAssistLoading(false);
+      }
+    }, 1100);
+    return () => {
+      clearTimeout(t);
+      ctrl.abort();
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [user, assistKey]);
+
+  // Apply the suggested category unless the creator picked one themselves.
+  useEffect(() => {
+    if (assist?.category && !categoryTouched) setCategory(assist.category);
+  }, [assist?.category, categoryTouched]);
+  const suggestedTags = (assist?.tags || []).filter((t) => !tags.includes(t));
 
   const updateOption = (id: string, patch: Partial<PollOption>) => setOptions((os) => os.map((o) => (o.id === id ? { ...o, ...patch } : o)));
   const move = (i: number, d: -1 | 1) =>
@@ -219,7 +264,14 @@ const CreatePoll: React.FC = () => {
         tags,
         accent,
       };
-      await createPoll(data);
+      // Make sure the stored meaning vector matches what is being published.
+      let embedding = assistFor === assistKey ? assist?.embedding ?? null : null;
+      if (!embedding && assistInput.title.length >= 8) {
+        embedding = await requestAssist(user, assistInput, AbortSignal.timeout(6000))
+          .then((r) => r?.embedding ?? null)
+          .catch(() => null);
+      }
+      await createPoll(data, embedding);
       showMessage('Poll published! Now share it 🚀', 'success');
       router.push(`/${slug}`);
     } catch (e: any) {
@@ -298,6 +350,51 @@ const CreatePoll: React.FC = () => {
               error={triedSubmit && !title.trim()}
               helperText={`${title.length}/140`}
             />
+            {assist && assistFor === assistKey && assist.similar.length > 0 && (
+              <Alert severity="info" icon={<AutoAwesomeIcon />} sx={{ mt: 2 }}>
+                <Typography fontWeight={700} mb={0.5}>
+                  {assist.similar.length === 1 ? 'A similar poll already exists' : 'Similar polls already exist'}
+                </Typography>
+                <Typography variant="body2" mb={1}>
+                  Votes count for more in one place. Join one of these, or carry on if yours asks something different.
+                </Typography>
+                {assist.similar.map((p) => (
+                  <Box key={p.url} display="flex" alignItems="center" gap={1} py={0.5} flexWrap="wrap">
+                    <Link href={`/${p.url}`} target="_blank" style={{ fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                      {p.title} <OpenInNewIcon sx={{ fontSize: 14 }} />
+                    </Link>
+                    <Typography variant="caption" color="text.secondary">
+                      {p.totalVoters.toLocaleString('en-IN')} {p.totalVoters === 1 ? 'vote' : 'votes'}
+                      {p.closed ? ' · closed' : ''}
+                    </Typography>
+                  </Box>
+                ))}
+              </Alert>
+            )}
+            <TextField
+              select
+              label="Category"
+              value={category}
+              onChange={(e) => {
+                setCategory(e.target.value);
+                setCategoryTouched(true);
+              }}
+              fullWidth
+              sx={{ mt: 2 }}
+              helperText={
+                assistLoading
+                  ? 'Finding the best category…'
+                  : assist?.category && !categoryTouched && category === assist.category
+                    ? '✨ Suggested from your question; change it if it’s wrong'
+                    : 'Helps people find your poll'
+              }
+            >
+              {CATEGORIES.map((c) => (
+                <MenuItem key={c} value={c}>
+                  {c}
+                </MenuItem>
+              ))}
+            </TextField>
             <TextField
               label="Description (optional)"
               value={description}
@@ -405,13 +502,6 @@ const CreatePoll: React.FC = () => {
 
           <Section step={4} title="Settings">
             <Box display="grid" gridTemplateColumns={{ xs: '1fr', sm: '1fr 1fr' }} gap={2}>
-              <TextField select label="Category" value={category} onChange={(e) => setCategory(e.target.value)}>
-                {CATEGORIES.map((c) => (
-                  <MenuItem key={c} value={c}>
-                    {c}
-                  </MenuItem>
-                ))}
-              </TextField>
               <TextField select label="Poll closes" value={duration} onChange={(e) => setDuration(Number(e.target.value))}>
                 {DURATIONS.map((d) => (
                   <MenuItem key={d.label} value={d.ms}>
@@ -446,6 +536,21 @@ const CreatePoll: React.FC = () => {
                 renderInput={(p) => <TextField {...p} label="Tags" placeholder="Type and press Enter" />}
                 sx={{ gridColumn: { sm: '1 / -1' } }}
               />
+              {suggestedTags.length > 0 && (
+                <Box display="flex" alignItems="center" gap={0.75} flexWrap="wrap" sx={{ gridColumn: { sm: '1 / -1' }, mt: -1 }}>
+                  <Typography variant="caption" color="text.secondary" display="flex" alignItems="center" gap={0.5}>
+                    <AutoAwesomeIcon sx={{ fontSize: 14 }} /> Suggested:
+                  </Typography>
+                  {suggestedTags.map((t) => (
+                    <Chip key={t} size="small" variant="outlined" label={`+ #${t}`} onClick={() => setTags((cur) => [...cur, t].slice(0, 8))} />
+                  ))}
+                  {suggestedTags.length > 1 && (
+                    <Button size="small" onClick={() => setTags((cur) => Array.from(new Set([...cur, ...suggestedTags])).slice(0, 8))}>
+                      Add all
+                    </Button>
+                  )}
+                </Box>
+              )}
             </Box>
             <FormControlLabel
               sx={{ mt: 1.5 }}

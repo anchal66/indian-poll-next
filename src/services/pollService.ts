@@ -16,6 +16,8 @@ import {
   limit,
   serverTimestamp,
   getDoc,
+  setDoc,
+  vector,
 } from 'firebase/firestore';
 import { ref as storageRef, deleteObject } from 'firebase/storage';
 import type { NewPoll, Poll } from '../types/poll';
@@ -29,17 +31,26 @@ export const isPollUrlUnique = async (url: string): Promise<boolean> => {
   return snapshot.empty;
 };
 
-export const createPoll = async (data: NewPoll) => {
+export const createPoll = async (data: NewPoll, embedding?: number[] | null) => {
   if (!(await isPollUrlUnique(data.url))) {
     throw new Error('This URL is already taken. Please choose another one.');
   }
-  return addDoc(pollsCollection(), {
+  const ref = await addDoc(pollsCollection(), {
     ...data,
     voters: [],
     totalVoters: 0,
     closed: false,
     createdAt: Date.now(),
   });
+  // Meaning vector for "similar polls" (best effort: the poll works without it).
+  if (embedding && embedding.length) {
+    await setDoc(doc(firestore, 'pollVectors', ref.id), {
+      pollId: ref.id,
+      embedding: vector(embedding),
+      createdAt: serverTimestamp(),
+    }).catch(() => undefined);
+  }
+  return ref;
 };
 
 export const getPollByUrl = async (url: string): Promise<Poll | undefined> => {
@@ -74,6 +85,8 @@ export const setPollClosed = (pollId: string, closed: boolean) =>
   updateDoc(doc(firestore, 'polls', pollId), closed ? { closed: true } : { closed: false, endsAt: null });
 
 export const deletePoll = async (poll: Poll) => {
+  // The vector's delete rule checks the poll's creator, so it goes first.
+  await deleteDoc(doc(firestore, 'pollVectors', poll.id)).catch(() => undefined);
   await deleteDoc(doc(firestore, 'polls', poll.id));
   // Best effort: remove images we uploaded to Firebase Storage.
   const urls = [poll.imageUrl, ...poll.options.map((o) => o.imageUrl)].filter(

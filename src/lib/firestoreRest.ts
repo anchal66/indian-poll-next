@@ -124,3 +124,78 @@ export async function fetchComments(pollId: string, limit = 50): Promise<RestCom
     .filter((r) => r.document)
     .map((r) => ({ id: r.document!.name.split('/').pop() as string, ...decodeFields(r.document!.fields || {}) }));
 }
+
+// ---------------------------------------------------------------------------
+// Similar polls (Firestore vector search over pollVectors/{pollId}.embedding)
+// ---------------------------------------------------------------------------
+
+const vectorValue = (v: number[]) => ({
+  mapValue: {
+    fields: {
+      __type__: { stringValue: '__vector__' },
+      value: { arrayValue: { values: v.map((x) => ({ doubleValue: x })) } },
+    },
+  },
+});
+
+/** The stored meaning vector of a poll, or null if it has none. */
+export async function fetchPollVector(pollId: string): Promise<number[] | null> {
+  const res = await fetch(`${DOCS}/pollVectors/${encodeURIComponent(pollId)}?key=${API_KEY}`, { cache: 'no-store' });
+  if (res.status === 404) return null;
+  if (!res.ok) throw new Error(`Firestore REST ${res.status}`);
+  const d: { fields?: Record<string, FsValue> } = await res.json();
+  const e = decode(d.fields?.embedding || { nullValue: null });
+  const values = e && Array.isArray(e.value) ? e.value : null;
+  return values && values.length ? values.map(Number) : null;
+}
+
+export interface SimilarPoll {
+  poll: Poll;
+  /** Cosine similarity, 0–1 (1 = same meaning). */
+  similarity: number;
+}
+
+/** Polls closest in meaning to the vector, most similar first. */
+export async function fetchSimilarPolls(vector: number[], { limit = 5, excludeId = '' } = {}): Promise<SimilarPoll[]> {
+  const res = await fetch(`${DOCS}:runQuery?key=${API_KEY}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      structuredQuery: {
+        from: [{ collectionId: 'pollVectors' }],
+        select: { fields: [{ fieldPath: 'pollId' }, { fieldPath: 'distance' }] },
+        findNearest: {
+          vectorField: { fieldPath: 'embedding' },
+          queryVector: vectorValue(vector),
+          distanceMeasure: 'COSINE',
+          limit: limit + (excludeId ? 1 : 0),
+          distanceResultField: 'distance',
+        },
+      },
+    }),
+    cache: 'no-store',
+  });
+  if (!res.ok) throw new Error(`Firestore vector search ${res.status}: ${(await res.text()).slice(0, 200)}`);
+  const rows: { document?: { name: string; fields: Record<string, FsValue> } }[] = await res.json();
+  const hits = rows
+    .filter((r) => r.document)
+    .map((r) => ({ id: r.document!.name.split('/').pop() as string, distance: Number(decode(r.document!.fields?.distance || { doubleValue: 1 })) }))
+    .filter((h) => h.id !== excludeId)
+    .slice(0, limit);
+  if (!hits.length) return [];
+
+  const got = await fetch(`${DOCS}:batchGet?key=${API_KEY}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ documents: hits.map((h) => `projects/${PROJECT_ID}/databases/(default)/documents/polls/${h.id}`) }),
+    cache: 'no-store',
+  });
+  if (!got.ok) throw new Error(`Firestore REST ${got.status}`);
+  const found: { found?: { name: string; fields: Record<string, FsValue> } }[] = await got.json();
+  const polls = new Map(
+    found.filter((f) => f.found).map((f) => [f.found!.name.split('/').pop() as string, normalizePoll(f.found!.name.split('/').pop() as string, decodeFields(f.found!.fields || {}))]),
+  );
+  return hits
+    .filter((h) => polls.has(h.id))
+    .map((h) => ({ poll: polls.get(h.id)!, similarity: Math.max(0, Math.min(1, 1 - h.distance)) }));
+}
