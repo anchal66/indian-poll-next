@@ -13,19 +13,21 @@
     "emulators": "npx -y firebase-tools@13 emulators:start --project demo-indian-poll",
     "dev:emulator": "NEXT_PUBLIC_FIREBASE_EMULATOR=true NEXT_PUBLIC_FIREBASE_PROJECT_ID=demo-indian-poll NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET=demo-indian-poll.appspot.com NEXT_PUBLIC_SITE_URL=http://localhost:3000 next dev",
     "typecheck": "tsc --noEmit",
-    "deploy:rules": "npx -y firebase-tools@13 deploy --only firestore:rules,storage --project indianvotes-app"
+    "deploy:rules": "npx -y firebase-tools@13 deploy --only firestore:rules,storage --project indianvotes-app",
+    "test:rules": "npx -y firebase-tools@13 emulators:exec --only auth,firestore --project demo-indian-poll \"node tests/firestore.rules.test.cjs\""
   },
   "dependencies": {
     "@emotion/react": "^11.11.4",
     "@emotion/styled": "^11.11.5",
     "@mui/icons-material": "^5.15.18",
     "@mui/material": "^5.15.18",
-    "firebase": "^9.23.0",
-    "next": "^14.2.35",
+    "firebase": "^13.5.0",
+    "next": "^15.5.29",
     "qrcode": "^1.5.4",
     "react": "^18",
     "react-dom": "^18",
-    "react-firebase-hooks": "^5.1.1"
+    "react-firebase-hooks": "^5.1.1",
+    "sharp": "^0.35.6"
   },
   "devDependencies": {
     "@types/node": "^20",
@@ -33,7 +35,7 @@
     "@types/react": "^18",
     "@types/react-dom": "^18",
     "eslint": "^8",
-    "eslint-config-next": "^14.2.35",
+    "eslint-config-next": "^15.5.29",
     "typescript": "^5"
   }
 }
