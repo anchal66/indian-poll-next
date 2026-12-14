@@ -96,4 +96,4 @@ Poll, home and category pages use incremental static regeneration and read Fires
 Layouts live in `src/lib/og/render.tsx` (`next/og`, fonts in `src/assets/fonts` including Devanagari). Hidden results are never drawn.
 
 - `/api/og/<slug>` (Edge) returns PNGs for the Share dialog and downloads.
-- `/api/og-jpg/<slug>?format=card` (Node) renders and compresses to JPEG in one step; it is the page's `og:image`. It has one canonical URL per poll (other query strings redirect to it) and is cached with `stale-while-revalidate`, so crawlers get a cached image instead of waiting for a render.
+- `/api/og-jpg/<slug>?format=card` (Node) renders and compresses to JPEG in one step; it is the page's `og:image`. Poll photos are first downloaded in parallel and shrunk to thumbnails (an image that is slow, broken or not a public `https` link is left out), which keeps a fresh render to a few seconds. It has one canonical URL per poll (other query strings redirect to it) and is cached with `stale-while-revalidate`, so crawlers get a cached image instead of waiting for a render.

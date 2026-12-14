@@ -23,6 +23,7 @@ The Firebase web config (API key included) is public by design: it identifies th
 ## Vercel
 
 - Framework preset: Next.js; Node version comes from `engines` in `package.json` (22.x).
+- Server functions run in Mumbai (`bom1`, set in `vercel.json`), next to Firestore and Storage in `asia-south1`.
 - Environment variables:
   - `GEMINI_API_KEY` (Production): enables the poll-creation assistant. Use a key created for this project in [Google AI Studio](https://aistudio.google.com/apikey), ideally restricted to the Generative Language API. Without it the assistant is off and everything else works.
   - Firebase settings are optional (defaults point at `indianvotes-app`); variables set in Vercel override the defaults.

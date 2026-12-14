@@ -18,6 +18,12 @@ Include what you found, how to reproduce it, and the impact you expect. We aim t
 - Only poll creators can edit or delete their polls; comment authors and poll creators can delete comments.
 - Reports are write-only for users.
 - Uploads are limited to images under 5 MB in the uploader's own folder.
+- Poll vectors (used to find similar polls) can only be written once, by the poll's creator, with exactly the expected fields.
+
+**AI assistant and server routes**
+- The Gemini API key is a server-only environment variable; it is never sent to the browser or committed.
+- `/api/assist` requires a verified Firebase sign-in token and is throttled per user. Poll text is passed to the model as data to classify, and the category it returns must be one of the fixed list.
+- Share images only download public `https` images (no internal hosts, IP addresses or redirects), with size and time limits. Each preview image has one canonical URL, so query strings can't be used to bypass the cache and force renders.
 
 **Web hardening**
 - Content Security Policy limiting scripts, connections and frames to this site, Firebase and Google sign-in
@@ -26,4 +32,5 @@ Include what you found, how to reproduce it, and the impact you expect. We aim t
 
 **Process**
 - Security-rules tests (`npm run test:rules`) cover allowed actions and tampering attempts and run in CI on every push and pull request
-- Dependabot keeps dependencies up to date
+- Dependabot keeps dependencies up to date and opens security fixes automatically
+- GitHub secret scanning with push protection blocks commits that contain credentials

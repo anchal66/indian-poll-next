@@ -147,6 +147,22 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   await expect('stranger deletes a comment', false, () => deleteDoc(doc(dev.db, 'polls', p, 'comments', c1)));
   await expect('poll creator removes a comment', true, () => deleteDoc(doc(owner.db, 'polls', p, 'comments', c1)));
 
+  console.log('\n— Poll vectors (similar polls) —');
+  const vp = await makePoll(owner, 2);
+  const emb = () => fs.vector(Array.from({ length: 768 }, (_, i) => ((i % 7) - 3) / 10));
+  const vec = (c, id, extra = {}) => setDoc(doc(c.db, 'pollVectors', id), { pollId: id, embedding: emb(), createdAt: serverTimestamp(), ...extra });
+  await expect("stranger adds a vector for someone else's poll", false, () => vec(bob, vp));
+  await expect('anonymous adds a vector', false, () => vec(anon, vp));
+  await expect('creator adds a vector with an extra field', false, () => vec(owner, vp, { boost: 100 }));
+  await expect('creator adds a vector under another poll id', false, () => setDoc(doc(owner.db, 'pollVectors', vp), { pollId: 'other', embedding: emb(), createdAt: serverTimestamp() }));
+  await expect('creator adds a vector with a made-up time', false, () => vec(owner, vp, { createdAt: new Date(0) }));
+  await expect("creator adds their poll's vector", true, () => vec(owner, vp));
+  await expect('anyone reads a vector', true, () => getDoc(doc(anon.db, 'pollVectors', vp)));
+  await expect('creator overwrites the vector', false, () => vec(owner, vp));
+  await expect('stranger deletes the vector', false, () => deleteDoc(doc(bob.db, 'pollVectors', vp)));
+  await expect('creator deletes the vector', true, () => deleteDoc(doc(owner.db, 'pollVectors', vp)));
+  await expect('vector for a poll that does not exist', false, () => vec(owner, 'no-such-poll'));
+
   console.log(`\n${pass} passed, ${fail} failed`);
   process.exit(fail ? 1 : 0);
 })().catch((e) => { console.error(e); process.exit(2); });
