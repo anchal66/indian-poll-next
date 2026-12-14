@@ -397,8 +397,57 @@ export const fontList = (f: FontData) => [
  */
 export const SHARE_IMAGE_CACHE = 'public, max-age=300, s-maxage=600, stale-while-revalidate=2592000';
 
+/** Only public https image links are fetched (never internal hosts or raw IP addresses). */
+export function isSafeImageUrl(u: string): boolean {
+  try {
+    const url = new URL(u);
+    const h = url.hostname.toLowerCase();
+    return (
+      url.protocol === 'https:' &&
+      !h.endsWith('.local') &&
+      !h.endsWith('.internal') &&
+      h !== 'localhost' &&
+      !/^[\d.]+$/.test(h) && // IPv4 literal
+      !h.includes(':') // IPv6 literal
+    );
+  } catch {
+    return false;
+  }
+}
+
+const withTimeout = <T,>(p: Promise<T>, ms: number) =>
+  Promise.race([p, new Promise<null>((r) => setTimeout(() => r(null), ms))]);
+
+/**
+ * Replaces the poll's image links with small inline images, fetched in parallel with a time limit.
+ * An image that is slow, broken or not a safe link is left out rather than holding up the card.
+ */
+async function inlineImages(poll: Poll, prepare: (url: string) => Promise<string | null>): Promise<Poll> {
+  const urls = Array.from(new Set([poll.imageUrl, ...poll.options.map((o) => o.imageUrl)].filter((u): u is string => !!u)));
+  const ready = new Map<string, string>();
+  await Promise.all(
+    urls.map(async (u) => {
+      const data = isSafeImageUrl(u) ? await withTimeout(prepare(u).catch(() => null), 4000) : null;
+      if (data) ready.set(u, data);
+    }),
+  );
+  return {
+    ...poll,
+    imageUrl: (poll.imageUrl && ready.get(poll.imageUrl)) || '',
+    options: poll.options.map((o) => {
+      const { imageUrl, ...rest } = o;
+      const data = imageUrl ? ready.get(imageUrl) : undefined;
+      return data ? { ...rest, imageUrl: data } : rest;
+    }),
+  };
+}
+
 /** Loads the poll (and results by place when needed) and builds the image for a format. */
-export async function buildShareImage(slug: string, format: Format): Promise<{ element: React.ReactElement; size: { width: number; height: number }; found: boolean }> {
+export async function buildShareImage(
+  slug: string,
+  format: Format,
+  opts: { prepareImage?: (url: string) => Promise<string | null> } = {},
+): Promise<{ element: React.ReactElement; size: { width: number; height: number }; found: boolean }> {
   const size = SIZES[format];
   let poll: Poll | null = null;
   try {
@@ -407,6 +456,7 @@ export async function buildShareImage(slug: string, format: Format): Promise<{ e
     console.error('share image: failed to load poll', slug, e);
   }
   if (!poll) return { element: fallback(format), size, found: false };
+  if (opts.prepareImage) poll = await inlineImages(poll, opts.prepareImage);
 
   const closed = isClosed(poll);
   const show = poll.resultsVisibility === 'always' || closed;

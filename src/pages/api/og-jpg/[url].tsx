@@ -7,6 +7,16 @@ import { ImageResponse } from 'next/og';
 import sharp from 'sharp';
 import { buildShareImage, fontList, parseFormat, SHARE_IMAGE_CACHE, type FontData } from '../../../lib/og/render';
 
+/** Downloads one poll image and shrinks it to thumbnail size (the card never shows it larger). */
+async function prepareImage(url: string): Promise<string | null> {
+  const res = await fetch(url, { signal: AbortSignal.timeout(4000), redirect: 'error' });
+  if (!res.ok || !(res.headers.get('content-type') || '').startsWith('image/')) return null;
+  const buf = Buffer.from(await res.arrayBuffer());
+  if (buf.length > 10 * 1024 * 1024) return null;
+  const small = await sharp(buf).rotate().resize(480, 480, { fit: 'inside', withoutEnlargement: true }).jpeg({ quality: 80 }).toBuffer();
+  return `data:image/jpeg;base64,${small.toString('base64')}`;
+}
+
 export const config = { maxDuration: 30 };
 
 const FONT_DIR = path.join(process.cwd(), 'src/assets/fonts');
@@ -35,7 +45,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
   const t0 = Date.now();
   const lap = (step: string) => console.log(`og-jpg ${slug} ${step} +${Date.now() - t0}ms`);
   try {
-    const { element, size, found } = await buildShareImage(slug, format);
+    const { element, size, found } = await buildShareImage(slug, format, { prepareImage });
     lap('data');
     const f = fontList(await loadFonts());
     lap('fonts');
