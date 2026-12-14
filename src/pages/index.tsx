@@ -86,13 +86,13 @@ const Home: React.FC<HomeProps> = ({ initialPolls, generatedAt }) => {
         <title>{`${SITE_NAME} | Create & share polls — India's opinion platform`}</title>
         <meta name="description" content={DESCRIPTION} />
         <link rel="canonical" href={SITE_URL} />
-        <meta property="og:title" content={`${SITE_NAME} | India's opinion platform`} />
-        <meta property="og:description" content={DESCRIPTION} />
-        <meta property="og:url" content={SITE_URL} />
-        <meta name="twitter:title" content={`${SITE_NAME} | India's opinion platform`} />
-        <meta name="twitter:description" content={DESCRIPTION} />
+        <meta key="og:title" property="og:title" content={`${SITE_NAME} | India's opinion platform`} />
+        <meta key="og:description" property="og:description" content={DESCRIPTION} />
+        <meta key="og:url" property="og:url" content={SITE_URL} />
+        <meta key="twitter:title" name="twitter:title" content={`${SITE_NAME} | India's opinion platform`} />
+        <meta key="twitter:description" name="twitter:description" content={DESCRIPTION} />
         <meta name="robots" content="index, follow, max-image-preview:large" />
-        <meta property="og:image" content={`${SITE_URL}/logo.png`} />
+        <meta key="og:image" property="og:image" content={`${SITE_URL}/logo.png`} />
         <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(SITE_JSON_LD) }} />
       </Head>
 

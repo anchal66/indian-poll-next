@@ -49,10 +49,10 @@ const CategoryPage: React.FC<Props> = ({ category, polls }) => {
         <title>{title}</title>
         <meta name="description" content={intro} />
         <link rel="canonical" href={url} />
-        <meta property="og:title" content={`${category} polls | ${SITE_NAME}`} />
-        <meta property="og:description" content={intro} />
-        <meta property="og:url" content={url} />
-        {polls[0] && <meta property="og:image" content={`${SITE_URL}/api/og/${polls[0].url}?format=card`} />}
+        <meta key="og:title" property="og:title" content={`${category} polls | ${SITE_NAME}`} />
+        <meta key="og:description" property="og:description" content={intro} />
+        <meta key="og:url" property="og:url" content={url} />
+        {polls[0] && <meta key="og:image" property="og:image" content={`${SITE_URL}/api/og/${polls[0].url}?format=card`} />}
         <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }} />
       </Head>
       <Container maxWidth="lg" sx={{ py: { xs: 3, md: 6 } }}>
