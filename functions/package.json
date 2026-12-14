@@ -1,0 +1,13 @@
+{
+  "name": "indianvotes-functions",
+  "private": true,
+  "description": "Automatic moderation of polls and comments",
+  "main": "index.js",
+  "engines": {
+    "node": "22"
+  },
+  "dependencies": {
+    "firebase-admin": "^14.6.0",
+    "firebase-functions": "^7.4.0"
+  }
+}

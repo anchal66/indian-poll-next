@@ -79,6 +79,19 @@ async function like(c, pollId, commentId, on, { skipLikeDoc = false, by = 1 } = 
 }
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
+/** Acts as the moderation service (server credentials bypass rules in the emulator). */
+async function asModerator(path, fields) {
+  const enc = (v) => (typeof v === 'boolean' ? { booleanValue: v } : { stringValue: String(v) });
+  const mask = Object.keys(fields).map((f) => `updateMask.fieldPaths=${f}`).join('&');
+  const res = await fetch(`http://127.0.0.1:8080/v1/projects/demo-indian-poll/databases/(default)/documents/${path}?${mask}`, {
+    method: 'PATCH',
+    headers: { Authorization: 'Bearer owner', 'Content-Type': 'application/json' },
+    body: JSON.stringify({ fields: Object.fromEntries(Object.entries(fields).map(([k, v]) => [k, enc(v)])) }),
+  });
+  if (!res.ok) throw new Error(`moderator write ${res.status}`);
+}
+const { query, where, getDocs, updateDoc } = fs;
+
 (async () => {
   const owner = await client('owner');
   const bob = await client('bob');
@@ -131,6 +144,24 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   await expect('comment again after 15s', true, () => comment(bob, p, 'Following up after a pause', [0]));
   await expect('edit someone else\'s comment text', false, () => setDoc(doc(cara.db, 'polls', p, 'comments', c1), { text: 'hacked' }, { merge: true }));
 
+  console.log('\n— Comment moderation —');
+  await expect('stranger reads a comment that is still being checked', false, () => getDoc(doc(dev.db, 'polls', p, 'comments', c1)));
+  await expect('author reads their own comment while it is checked', true, () => getDoc(doc(bob.db, 'polls', p, 'comments', c1)));
+  await expect('like a comment that is still being checked', false, () => like(cara, p, c1, true));
+  await expect('author approves their own comment', false, () => setDoc(doc(bob.db, 'polls', p, 'comments', c1), { mod: 'ok' }, { merge: true }));
+  await expect('comment created already approved', false, async () => {
+    await sleep(16000);
+    const b = writeBatch(cara.db);
+    b.set(doc(cara.db, 'rate', cara.uid), { lastCommentAt: serverTimestamp() });
+    b.set(doc(collection(cara.db, 'polls', p, 'comments')), { uid: cara.uid, name: 'cara', photo: '', text: 'x', choices: [], likes: 0, createdAt: serverTimestamp(), mod: 'ok' });
+    await b.commit();
+  });
+  await asModerator(`polls/${p}/comments/${c1}`, { mod: 'ok' });
+  await expect('anyone reads an approved comment', true, () => getDoc(doc(anon.db, 'polls', p, 'comments', c1)));
+  await expect('list approved comments', true, () => getDocs(query(collection(anon.db, 'polls', p, 'comments'), where('mod', '==', 'ok'))));
+  await expect('list all comments, including unchecked ones', false, () => getDocs(collection(anon.db, 'polls', p, 'comments')));
+  await expect('list my own comments', true, () => getDocs(query(collection(bob.db, 'polls', p, 'comments'), where('uid', '==', bob.uid))));
+
   console.log('\n— Likes —');
   await expect('like (like doc + 1)', true, () => like(cara, p, c1, true));
   await expect('like the same comment twice', false, () => like(cara, p, c1, true));
@@ -162,6 +193,17 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   await expect('stranger deletes the vector', false, () => deleteDoc(doc(bob.db, 'pollVectors', vp)));
   await expect('creator deletes the vector', true, () => deleteDoc(doc(owner.db, 'pollVectors', vp)));
   await expect('vector for a poll that does not exist', false, () => vec(owner, 'no-such-poll'));
+
+  console.log('\n— Poll moderation —');
+  await expect('create a poll marked as approved', false, () => makePoll(owner, 2, { mod: 'ok' }));
+  const hp = await makePoll(owner, 2);
+  await expect('creator marks their poll approved', false, () => updateDoc(doc(owner.db, 'polls', hp), { mod: 'ok' }));
+  await asModerator(`polls/${hp}`, { mod: 'hidden', modReason: 'test' });
+  await expect('creator un-hides their removed poll', false, () => updateDoc(doc(owner.db, 'polls', hp), { mod: 'ok' }));
+  await expect('creator clears the removal reason', false, () => updateDoc(doc(owner.db, 'polls', hp), { modReason: '' }));
+  await expect('vote on a removed poll', false, () => vote(bob, hp, [0], 'IN-DL'));
+  await expect('comment on a removed poll', false, () => comment(cara, hp, 'still here?', []));
+  await expect('creator closes their removed poll', true, () => updateDoc(doc(owner.db, 'polls', hp), { closed: true }));
 
   console.log(`\n${pass} passed, ${fail} failed`);
   process.exit(fail ? 1 : 0);

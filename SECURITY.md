@@ -20,6 +20,10 @@ Include what you found, how to reproduce it, and the impact you expect. We aim t
 - Uploads are limited to images under 5 MB in the uploader's own folder.
 - Poll vectors (used to find similar polls) can only be written once, by the poll's creator, with exactly the expected fields.
 
+**Moderation**
+- Every comment and poll is checked automatically on the server (Cloud Functions), so a modified client can't skip it. Comments stay private to their author until approved; polls that break the guidelines are removed from the site.
+- Moderation fields can only be written by the server; rules block votes and comments on removed polls.
+
 **AI assistant and server routes**
 - The Gemini API key is a server-only environment variable; it is never sent to the browser or committed.
 - `/api/assist` requires a verified Firebase sign-in token and is throttled per user. Poll text is passed to the model as data to classify, and the category it returns must be one of the fixed list.

@@ -54,7 +54,7 @@ const EmbedPoll: React.FC<{ poll: Poll }> = ({ poll: initial }) => {
 export const getServerSideProps: GetServerSideProps = async ({ params, res }) => {
   try {
     const poll = await fetchPollByUrl(params?.url as string);
-    if (!poll) return { notFound: true };
+    if (!poll || poll.mod === 'hidden') return { notFound: true };
     res.setHeader('Cache-Control', 'public, s-maxage=30, stale-while-revalidate=300');
     return { props: { poll } };
   } catch {

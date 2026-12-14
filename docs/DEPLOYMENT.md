@@ -57,6 +57,20 @@ Crawlers give up after a few seconds and then show the site icon instead. Each p
 2. Use *URL Inspection* on a few poll pages and request indexing.
 3. Check link previews with the [Facebook Sharing Debugger](https://developers.facebook.com/tools/debug/) (use *Scrape Again* after changes) and the [Rich Results Test](https://search.google.com/test/rich-results).
 
+## Moderation functions
+
+Automatic moderation runs as Cloud Functions (`functions/`). Deploy them with:
+
+```bash
+npm run deploy:functions
+```
+
+Requirements (already done for `indianvotes-app`): the Blaze plan and the Vertex AI API (`aiplatform.googleapis.com`). The functions call Gemini with the project's default service account, so there is no key to set. Cost is roughly ₹21 per 1,000 comments and ₹2–9 paise per poll (more with pictures) at Gemini 3.5 Flash-Lite prices; set a budget alert in Google Cloud Billing.
+
+The local emulator for functions needs Java 21+ (`firebase-tools` latest). For an emulator run that calls the real model, put `MODERATION_PROJECT=<project>` and `MODERATION_TEST_TOKEN=$(gcloud auth print-access-token)` in `functions/.env.local` (gitignored) and delete it afterwards.
+
+**Release order for moderation changes:** deploy the functions, mark existing comments and polls as checked, deploy the indexes and wait until they are built, push the app, then deploy the rules.
+
 ## Moderation
 
 Reports land in the `reports` collection. Review them in the Firebase console (Firestore → `reports`), then delete the offending comment or poll from the console. Poll creators can also remove comments on their own polls from the poll page.

@@ -1,7 +1,7 @@
 // src/lib/firestoreRest.ts
 // Minimal Firestore REST reader that works in the Edge runtime (the Firebase JS SDK does not).
 import type { Poll } from '../types/poll';
-import { normalizePoll } from './pollUtils';
+import { isHidden, normalizePoll } from './pollUtils';
 import type { GeoStats } from './geo';
 
 const PROJECT_ID = process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID || 'indianvotes-app';
@@ -64,7 +64,7 @@ export async function fetchAllPolls(max = 2000): Promise<Poll[]> {
     for (const d of body.documents || []) out.push(normalizePoll(d.name.split('/').pop() as string, decodeFields(d.fields || {})));
     pageToken = body.nextPageToken || '';
   } while (pageToken && out.length < max);
-  return out;
+  return out.filter((p) => !isHidden(p));
 }
 
 /** Polls in one category (server-side; used for category pages and related polls). */
@@ -85,7 +85,8 @@ export async function fetchPollsByCategory(category: string, limit = 200): Promi
   const rows: { document?: { name: string; fields: Record<string, FsValue> } }[] = await res.json();
   return rows
     .filter((r) => r.document)
-    .map((r) => normalizePoll(r.document!.name.split('/').pop() as string, decodeFields(r.document!.fields || {})));
+    .map((r) => normalizePoll(r.document!.name.split('/').pop() as string, decodeFields(r.document!.fields || {})))
+    .filter((p) => !isHidden(p));
 }
 
 const DOCS = `${BASE}/projects/${PROJECT_ID}/databases/(default)/documents`;
@@ -112,6 +113,8 @@ export async function fetchComments(pollId: string, limit = 50): Promise<RestCom
     body: JSON.stringify({
       structuredQuery: {
         from: [{ collectionId: 'comments' }],
+        // Only comments the moderation service has approved are public.
+        where: { fieldFilter: { field: { fieldPath: 'mod' }, op: 'EQUAL', value: { stringValue: 'ok' } } },
         orderBy: [{ field: { fieldPath: 'createdAt' }, direction: 'DESCENDING' }],
         limit,
       },
@@ -197,5 +200,6 @@ export async function fetchSimilarPolls(vector: number[], { limit = 5, excludeId
   );
   return hits
     .filter((h) => polls.has(h.id))
-    .map((h) => ({ poll: polls.get(h.id)!, similarity: Math.max(0, Math.min(1, 1 - h.distance)) }));
+    .map((h) => ({ poll: polls.get(h.id)!, similarity: Math.max(0, Math.min(1, 1 - h.distance)) }))
+    .filter((s) => !isHidden(s.poll));
 }

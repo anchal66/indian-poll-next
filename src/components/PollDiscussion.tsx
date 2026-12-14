@@ -23,6 +23,7 @@ import {
   ToggleButtonGroup,
   Typography,
   alpha,
+  CircularProgress,
 } from '@mui/material';
 import FavoriteIcon from '@mui/icons-material/Favorite';
 import FavoriteBorderIcon from '@mui/icons-material/FavoriteBorder';
@@ -85,10 +86,13 @@ const PollDiscussion: React.FC<Props> = ({ poll, user, showSides, initialComment
 
   useEffect(() => {
     setComments(initialComments);
-    return subscribeComments(poll.id, setComments, () => {
+    return subscribeComments(poll.id, user?.uid ?? null, setComments, () => {
       /* keep server-rendered comments if the live feed fails */
     });
-  }, [poll.id, initialComments]);
+  }, [poll.id, initialComments, user?.uid]);
+
+  // Approved comments are public; the author also sees their own pending or hidden ones in the list.
+  const publicComments = useMemo(() => comments.filter((c) => c.mod === 'ok'), [comments]);
 
   useEffect(() => {
     if (!user) {
@@ -112,19 +116,19 @@ const PollDiscussion: React.FC<Props> = ({ poll, user, showSides, initialComment
     if (!showSides) return [];
     return poll.options
       .map((_, i) => {
-        const best = comments
+        const best = publicComments
           .filter((c) => c.choices.length === 1 && c.choices[0] === i && c.likes > 0)
           .sort((a, b) => b.likes - a.likes || a.createdAt - b.createdAt)[0];
         return best ? { index: i, comment: best } : null;
       })
       .filter((x): x is { index: number; comment: PollComment } => !!x);
-  }, [comments, poll.options, showSides]);
+  }, [publicComments, poll.options, showSides]);
 
   const sideCounts = useMemo(() => {
     const counts = poll.options.map(() => 0);
-    comments.forEach((c) => c.choices.forEach((i) => i < counts.length && counts[i]++));
+    publicComments.forEach((c) => c.choices.forEach((i) => i < counts.length && counts[i]++));
     return counts;
-  }, [comments, poll.options]);
+  }, [publicComments, poll.options]);
 
   const submit = async () => {
     if (!user) return onSignIn();
@@ -206,8 +210,23 @@ const PollDiscussion: React.FC<Props> = ({ poll, user, showSides, initialComment
               {now ? `· ${timeAgo(c.createdAt, now)}` : ''}
             </Typography>
           </Box>
-          <Typography sx={{ whiteSpace: 'pre-line', wordBreak: 'break-word', mt: 0.5, fontSize: 15 }}>{c.text}</Typography>
-          <Box display="flex" alignItems="center" gap={0.5} mt={0.5} ml={-1}>
+          <Typography
+            sx={{ whiteSpace: 'pre-line', wordBreak: 'break-word', mt: 0.5, fontSize: 15, ...(c.mod === 'hidden' ? { opacity: 0.55, textDecoration: 'line-through' } : {}) }}
+          >
+            {c.text}
+          </Typography>
+          {c.mod === 'pending' && (
+            <Typography variant="caption" color="text.secondary" display="flex" alignItems="center" gap={0.75} mt={0.5}>
+              <CircularProgress size={10} thickness={6} color="inherit" /> Checking… only you can see this until it&apos;s approved (usually a few
+              seconds).
+            </Typography>
+          )}
+          {c.mod === 'hidden' && (
+            <Typography variant="caption" sx={{ color: '#F87171' }} display="block" mt={0.5}>
+              Hidden: only you can see this. {c.modReason || 'It breaks the community guidelines.'}
+            </Typography>
+          )}
+          {c.mod === 'ok' && <Box display="flex" alignItems="center" gap={0.5} mt={0.5} ml={-1}>
             <Button
               size="small"
               color="inherit"
@@ -221,7 +240,7 @@ const PollDiscussion: React.FC<Props> = ({ poll, user, showSides, initialComment
             <IconButton size="small" aria-label="More actions" onClick={(e) => setMenu({ anchor: e.currentTarget, comment: c })} sx={{ color: 'text.secondary' }}>
               <MoreHorizIcon fontSize="small" />
             </IconButton>
-          </Box>
+          </Box>}
         </Box>
       </Box>
     );
@@ -240,10 +259,10 @@ const PollDiscussion: React.FC<Props> = ({ poll, user, showSides, initialComment
       <Box display="flex" alignItems="center" justifyContent="space-between" gap={1} flexWrap="wrap">
         <Typography variant="h5" component="h2" display="flex" alignItems="center" gap={1}>
           <ForumIcon /> Discussion
-          {comments.length > 0 && (
+          {publicComments.length > 0 && (
             <Typography component="span" color="text.secondary" fontSize={18}>
-              ({comments.length.toLocaleString('en-IN')}
-              {comments.length >= 200 ? '+' : ''})
+              ({publicComments.length.toLocaleString('en-IN')}
+              {publicComments.length >= 200 ? '+' : ''})
             </Typography>
           )}
         </Typography>

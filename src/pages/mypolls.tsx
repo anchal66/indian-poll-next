@@ -152,7 +152,15 @@ const MyPolls: React.FC = () => {
                     <Box display="flex" gap={1} flexWrap="wrap" mb={1}>
                       <Chip size="small" label={POLL_TYPE_LABELS[p.type]} />
                       <Chip size="small" label={p.category} variant="outlined" />
-                      {closed ? <Chip size="small" icon={<LockIcon />} label="Closed" /> : <Chip size="small" color="success" variant="outlined" label="Active" />}
+                      {p.mod === 'hidden' ? (
+                        <Tooltip title={p.modReason || 'Breaks the community guidelines'}>
+                          <Chip size="small" color="error" label="Removed" />
+                        </Tooltip>
+                      ) : closed ? (
+                        <Chip size="small" icon={<LockIcon />} label="Closed" />
+                      ) : (
+                        <Chip size="small" color="success" variant="outlined" label="Active" />
+                      )}
                       <Countdown endsAt={closed ? null : p.endsAt} />
                     </Box>
                     <Typography variant="h6" component={Link} href={`/${p.url}`} sx={{ '&:hover': { textDecoration: 'underline' } }}>

@@ -14,7 +14,8 @@
     "dev:emulator": "NEXT_PUBLIC_FIREBASE_EMULATOR=true NEXT_PUBLIC_FIREBASE_PROJECT_ID=demo-indian-poll NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET=demo-indian-poll.appspot.com NEXT_PUBLIC_SITE_URL=http://localhost:3000 next dev",
     "typecheck": "tsc --noEmit",
     "deploy:rules": "npx -y firebase-tools@13 deploy --only firestore:rules,storage --project indianvotes-app",
-    "test:rules": "npx -y firebase-tools@13 emulators:exec --only auth,firestore --project demo-indian-poll \"node tests/firestore.rules.test.cjs\""
+    "test:rules": "npx -y firebase-tools@13 emulators:exec --only auth,firestore --project demo-indian-poll \"node tests/firestore.rules.test.cjs\"",
+    "deploy:functions": "npx -y firebase-tools@latest deploy --only functions --project indianvotes-app"
   },
   "dependencies": {
     "@emotion/react": "^11.11.4",

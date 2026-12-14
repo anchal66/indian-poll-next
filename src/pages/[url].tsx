@@ -21,7 +21,8 @@ import Countdown from '../components/Countdown';
 import Confetti from '../components/Confetti';
 import type { Poll, PollOption } from '../types/poll';
 import { POLL_TYPE_LABELS, categorySlug } from '../types/poll';
-import { canSeeResults, formatPercent, isClosed, previewImageUrl, optionLabel, SITE_NAME, SITE_URL, totalVotes } from '../lib/pollUtils';
+import RemovedPoll from '../components/RemovedPoll';
+import { canSeeResults, formatPercent, isClosed, isHidden, removedPollStub, previewImageUrl, optionLabel, SITE_NAME, SITE_URL, totalVotes } from '../lib/pollUtils';
 
 interface PollPageProps {
   poll: Poll;
@@ -139,6 +140,8 @@ const PollPage: React.FC<PollPageProps> = ({ poll: initialPoll, related, geo: in
         : {}),
     },
   };
+
+  if (isHidden(poll)) return <RemovedPoll reason={poll.modReason || ''} isCreator={isCreator} />;
 
   return (
     <>
@@ -317,6 +320,8 @@ export const getStaticProps: GetStaticProps<PollPageProps> = async ({ params }) 
   try {
     const poll = await fetchPollByUrl(url);
     if (!poll) return { notFound: true, revalidate: 30 };
+    // Removed by moderation: the page says so, without any of the poll's content.
+    if (isHidden(poll)) return { props: { poll: removedPollStub(poll), related: [], geo: {}, comments: [] }, revalidate: 30 };
     // Related polls: closest in meaning first (stored vectors, no AI call), topped up from the same category.
     let related: Poll[] = [];
     try {

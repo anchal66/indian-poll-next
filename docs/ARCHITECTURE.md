@@ -15,7 +15,8 @@ src/
     embed/[url].tsx         Embeddable widget (server-rendered)
     sitemap.xml.tsx         Sitemap
     api/og/[url].tsx        Share images (Edge runtime, PNG)
-    api/og-jpg/[url].ts     JPEG version of share images for link previews
+    api/og-jpg/[url].tsx    JPEG link-preview card (Node runtime)
+    api/assist.ts           Poll-creation assistant (Gemini)
     api/geo.ts              Visitor's approximate location key (Edge runtime)
   components/               PollVoting, PlaceResults, PollDiscussion, ShareDialog, PollCard, …
   services/
@@ -29,6 +30,7 @@ src/
     pollUtils.ts            Shared helpers (normalising polls, percentages, colours, URLs)
     geo.ts                  Location keys, state names, results-by-place aggregation
   types/poll.ts             Poll types, categories
+functions/                  Cloud Functions: automatic moderation of polls and comments
 firestore.rules             Firestore security rules
 storage.rules               Storage security rules
 tests/                      Security-rules tests (run on the emulators)
@@ -41,15 +43,19 @@ polls/{pollId}
   title, description, url (slug), creatorUid, creatorName, creatorPhoto,
   type, options[{ id, text, imageUrl?, votes }], maxChoices, requireSignIn,
   resultsVisibility, endsAt, closed, category, tags, accent,
-  totalVoters, voters[uid], createdAt
+  totalVoters, voters[uid], createdAt,
+  mod ('ok' | 'hidden'), modCategory, modReason        (set by moderation only)
 
 polls/{pollId}/votes/{uid}          Ballot of a signed-in voter: { choices: [optionIndex], geo, createdAt }
                                     Private: readable only by that voter.
 polls/{pollId}/stats/geo            Results by place: { "IN-MH": { t: voters, c: [votes per option] }, …, last }
-polls/{pollId}/comments/{id}        { uid, name, photo, text, choices, likes, createdAt }
+polls/{pollId}/comments/{id}        { uid, name, photo, text, choices, likes, createdAt, mod, modCategory, modReason }
+                                    Public once mod == 'ok'; until then (or if hidden) only the author can read it.
 polls/{pollId}/commentLikes/{commentId}_{uid}   { uid, commentId }
 rate/{uid}                          { lastCommentAt }: comment rate limit
 reports/{id}                        { uid, pollId, pollUrl, commentId, reason, note, createdAt }: write-only
+pollVectors/{pollId}                { pollId, embedding (768-d vector), createdAt }: similar polls
+moderation/{id}                     Log of hidden content (written by moderation, read in the console only)
 ```
 
 Option order never changes after a poll is created, so option **indexes** are stable and are used in ballots, comment badges and results by place.
@@ -86,6 +92,16 @@ Comments load live (latest 200) on the client. The latest 50 are also fetched at
 3. asks `gemini-3.5-flash-lite` for a category (constrained to the fixed list by a response schema) and up to four tags.
 
 The poll text is treated as data in the prompt, and the output is validated. When a poll is published, the client stores its embedding in `pollVectors/{pollId}` (rules: only the poll's creator, only alongside the poll). Poll pages use stored vectors to pick related polls, so page rendering never calls Gemini. The API key lives only in the server environment.
+
+## Moderation
+
+Every new comment and poll, and every edit to a poll's text or pictures, is checked by Cloud Functions in `functions/` (Firestore triggers in `asia-south1`). They call Gemini 3.5 Flash-Lite on Vertex AI in Mumbai (global endpoint as fallback) with the function's own service identity, so no API key is involved.
+
+- The guidelines in `functions/moderate.js` allow political opinions and criticism of public figures from any side, and hide hate against groups, threats, harassment (including sexual or obscene abuse of anyone), sexual content, self-harm encouragement, spam and illegal content. When unsure, the model allows. The content is passed as data and the answer is constrained by a JSON schema.
+- **Comments** are written without a `mod` field. Rules make them readable only by their author until the function sets `mod: 'ok'` (usually 1–2 s) or `mod: 'hidden'` with a reason the author sees.
+- **Polls** are public immediately and get `mod: 'hidden'` if they break the guidelines; their page then says the poll was removed (the creator sees the reason), they drop out of every list, the sitemap and previews, and voting and commenting stop. Pictures are checked at low detail.
+- Clients can never write `mod*` fields (rules). If the model is unavailable, the trigger retries for 30 minutes, then lets the item through marked `modUnchecked`.
+- Hidden items are logged in `moderation`. To restore one, set `mod: 'ok'` in the console; to keep a poll hidden even if it's edited, set `modLocked: true`.
 
 ## Rendering and SEO
 

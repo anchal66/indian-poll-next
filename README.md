@@ -31,6 +31,7 @@ Next.js 15 (pages router) · React 18 · MUI · Firebase (Auth, Firestore, Stora
 - Likes, the **strongest argument from each side** pinned at the top, a filter by side, and Top/Newest sorting
 - Reporting for polls and comments, deletion by authors, and moderation by the poll's creator
 - No links in comments, a civility filter, and a limit of one comment per 15 seconds per person
+- **Automatic AI moderation** of every comment and poll (text and pictures), in English, Hindi and Hinglish: opinions on any side stay up; hate, threats, abuse, sexual content and spam are hidden
 
 ### Sharing
 - Share images with live results, generated on the fly (`/api/og/<slug>?format=…`):
@@ -85,5 +86,6 @@ In emulator mode you can, from the browser console:
 | `npm run test:rules` | Security-rules tests on the emulators (allowed actions and tampering attempts) |
 | `npm run build` | Production build |
 | `npm run deploy:rules` | Deploy Firestore and Storage security rules |
+| `npm run deploy:functions` | Deploy the moderation Cloud Functions |
 
 Continuous integration (`.github/workflows/ci.yml`) runs the type check, lint and rules tests on every push and pull request. Dependabot opens weekly dependency updates.

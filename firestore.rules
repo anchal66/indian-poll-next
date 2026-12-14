@@ -86,6 +86,10 @@ service cloud.firestore {
     function likePath(pollId, commentId) {
       return /databases/$(database)/documents/polls/$(pollId)/commentLikes/$(commentId + '_' + request.auth.uid);
     }
+    // Set only by the moderation service (Cloud Functions), never by clients.
+    function modFields() { return ['mod', 'modCategory', 'modReason', 'modLocked', 'modUnchecked']; }
+    function notHidden(p) { return p.get('mod', '') != 'hidden'; }
+
     function pollOpen() {
       return resource.data.get('closed', false) == false
         && (resource.data.get('endsAt', null) == null || resource.data.endsAt > request.time.toMillis());
@@ -108,11 +112,13 @@ service cloud.firestore {
         && request.resource.data.options.size() <= 12
         && request.resource.data.get('maxChoices', 1) <= request.resource.data.options.size()
         && request.resource.data.totalVoters == 0
-        && request.resource.data.voters.size() == 0;
+        && request.resource.data.voters.size() == 0
+        && !request.resource.data.keys().hasAny(modFields());
 
       // Creator can edit settings (e.g. close/reopen) but cannot tamper with vote data.
       allow update: if isCreator()
-        && !changed().hasAny(['creatorUid', 'url', 'voters', 'totalVoters', 'options']);
+        && !changed().hasAny(['creatorUid', 'url', 'voters', 'totalVoters', 'options'])
+        && !changed().hasAny(modFields());
 
       // Voting: anyone may update only the vote fields, adding exactly one voter.
       allow update: if changed().hasOnly(['options', 'voters', 'totalVoters'])
@@ -121,6 +127,7 @@ service cloud.firestore {
         && request.resource.data.options.size() == resource.data.options.size()
         && resource.data.options.size() <= 12
         && pollOpen()
+        && notHidden(resource.data)
         && validVote(resource.data.options, request.resource.data.options, resource.data.get('maxChoices', 1), pollId)
         && (resource.data.get('requireSignIn', false) == false || signedIn())
         && (
@@ -150,9 +157,13 @@ service cloud.firestore {
       }
 
       // Discussion. The vote badge (choices) is copied from the author's own ballot, so it can't be faked.
+      // New comments are checked by the moderation service first: until then (or if hidden)
+      // only their author can read them.
       match /comments/{commentId} {
-        allow read: if true;
+        allow read: if resource.data.get('mod', '') == 'ok'
+          || (signedIn() && resource.data.uid == request.auth.uid);
         allow create: if signedIn()
+          && notHidden(get(/databases/$(database)/documents/polls/$(pollId)).data)
           && request.resource.data.keys().hasOnly(['uid', 'name', 'photo', 'text', 'choices', 'likes', 'createdAt'])
           && request.resource.data.uid == request.auth.uid
           && request.resource.data.text is string
@@ -173,6 +184,7 @@ service cloud.firestore {
 
         // Likes: +1 together with creating your like, -1 together with removing it.
         allow update: if signedIn()
+          && resource.data.get('mod', '') == 'ok'
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['likes'])
           && (
             (request.resource.data.likes == resource.data.likes + 1
@@ -227,6 +239,8 @@ service cloud.firestore {
         && request.resource.data.lastCommentAt == request.time
         && resource.data.lastCommentAt < request.time - duration.value(15, 's');
     }
+
+    // moderation/{id}: log of hidden content, written by the moderation service and read in the console only.
 
     // Reports of polls or comments, reviewed by the site owner in the Firebase console.
     match /reports/{reportId} {

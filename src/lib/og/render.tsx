@@ -455,7 +455,7 @@ export async function buildShareImage(
   } catch (e) {
     console.error('share image: failed to load poll', slug, e);
   }
-  if (!poll) return { element: fallback(format), size, found: false };
+  if (!poll || poll.mod === 'hidden') return { element: fallback(format), size, found: false };
   if (opts.prepareImage) poll = await inlineImages(poll, opts.prepareImage);
 
   const closed = isClosed(poll);

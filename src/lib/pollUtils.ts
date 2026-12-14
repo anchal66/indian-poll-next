@@ -56,8 +56,24 @@ export function normalizePoll(id: string, data: any): Poll {
     totalVoters: typeof data.totalVoters === 'number' ? data.totalVoters : voteSum,
     voters: Array.isArray(data.voters) ? data.voters.filter(Boolean) : [],
     createdAt: toMillis(data.createdAt) || 0,
+    mod: data.mod === 'hidden' ? 'hidden' : data.mod === 'ok' ? 'ok' : '',
+    modReason: typeof data.modReason === 'string' ? data.modReason : '',
   };
 }
+
+export const isHidden = (poll: Pick<Poll, 'mod'>) => poll.mod === 'hidden';
+
+/** What a removed poll's page may show: no question, options or pictures. */
+export const removedPollStub = (poll: Poll): Poll => ({
+  ...poll,
+  title: '',
+  description: '',
+  sharingMessage: '',
+  imageUrl: '',
+  tags: [],
+  options: [],
+  voters: [],
+});
 
 export const totalVotes = (poll: Poll) => poll.options.reduce((s, o) => s + o.votes, 0);
 

@@ -28,6 +28,9 @@ export interface PollComment {
   choices: number[];
   likes: number;
   createdAt: number;
+  /** 'pending' until the moderation service checks it; only the author sees pending and hidden comments. */
+  mod: 'ok' | 'pending' | 'hidden';
+  modReason: string;
 }
 
 export const COMMENT_MAX = 500;
@@ -45,16 +48,48 @@ export const normalizeComment = (id: string, d: any): PollComment => ({
   likes: Number(d.likes) || 0,
   // Firestore Timestamp (SDK), millis (REST helper), or a pending server timestamp (null) on our own write.
   createdAt: d.createdAt?.toMillis ? d.createdAt.toMillis() : Number(d.createdAt) || Date.now(),
+  mod: d.mod === 'ok' ? 'ok' : d.mod === 'hidden' ? 'hidden' : 'pending',
+  modReason: String(d.modReason || ''),
 });
 
-/** The latest comments, live. Sorting by likes happens on the client so no composite index is needed. */
-export const subscribeComments = (pollId: string, cb: (comments: PollComment[]) => void, onError?: (e: Error) => void) =>
-  onSnapshot(
-    query(commentsCol(pollId), orderBy('createdAt', 'desc'), limit(200)),
-    { includeMetadataChanges: false },
-    (snap) => cb(snap.docs.map((d) => normalizeComment(d.id, d.data({ serverTimestamps: 'estimate' })))),
-    onError,
-  );
+/**
+ * The latest approved comments, live, plus the signed-in user's own comments that are still being
+ * checked or were hidden (only they can read those). Sorting by likes happens on the client.
+ */
+export function subscribeComments(pollId: string, uid: string | null, cb: (comments: PollComment[]) => void, onError?: (e: Error) => void) {
+  let approved: PollComment[] = [];
+  let mine: PollComment[] = [];
+  const emit = () => {
+    const byId = new Map(approved.map((c) => [c.id, c]));
+    mine.forEach((c) => byId.set(c.id, c));
+    cb(Array.from(byId.values()).sort((a, b) => b.createdAt - a.createdAt));
+  };
+  const read = (snap: { docs: { id: string; data: (o: any) => any }[] }) =>
+    snap.docs.map((d) => normalizeComment(d.id, d.data({ serverTimestamps: 'estimate' })));
+  const unsubs = [
+    onSnapshot(
+      query(commentsCol(pollId), where('mod', '==', 'ok'), orderBy('createdAt', 'desc'), limit(200)),
+      (snap) => {
+        approved = read(snap);
+        emit();
+      },
+      onError,
+    ),
+  ];
+  if (uid) {
+    unsubs.push(
+      onSnapshot(
+        query(commentsCol(pollId), where('uid', '==', uid), limit(50)),
+        (snap) => {
+          mine = read(snap);
+          emit();
+        },
+        () => undefined,
+      ),
+    );
+  }
+  return () => unsubs.forEach((u) => u());
+}
 
 // Light civility filter. The real protection is reports + moderation; this just catches the obvious.
 const BLOCKED = [

@@ -46,9 +46,13 @@ export interface Poll {
   totalVoters: number;
   voters: string[];
   createdAt: number;
+  /** Moderation result: 'hidden' when the poll broke the guidelines ('' until checked). */
+  mod?: '' | 'ok' | 'hidden';
+  /** Shown to the creator when the poll was hidden. */
+  modReason?: string;
 }
 
-export type NewPoll = Omit<Poll, 'id' | 'voters' | 'totalVoters' | 'createdAt' | 'closed'>;
+export type NewPoll = Omit<Poll, 'id' | 'voters' | 'totalVoters' | 'createdAt' | 'closed' | 'mod' | 'modReason'>;
 
 export const CATEGORIES = [
   'Politics',
