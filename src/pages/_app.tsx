@@ -5,7 +5,7 @@ import { Plus_Jakarta_Sans } from 'next/font/google';
 import CssBaseline from '@mui/material/CssBaseline';
 import { ThemeProvider, createTheme, responsiveFontSizes, alpha } from '@mui/material/styles';
 import Head from 'next/head';
-import { SITE_URL } from '../lib/pollUtils';
+import { SITE_URL, siteCardPath } from '../lib/pollUtils';
 import Header from '../components/Header';
 import Footer from '../components/Footer';
 import MobileNav from '../components/MobileNav';
@@ -85,9 +85,10 @@ function MyApp({ Component, pageProps }: AppProps) {
               {/* Site-wide share defaults. Pages that set the same key (polls, home, categories) replace them. */}
               <meta key="og:site_name" property="og:site_name" content="Indian Votes" />
               <meta key="og:type" property="og:type" content="website" />
-              <meta key="og:image" property="og:image" content={`${SITE_URL}/logo.png`} />
+              <meta key="og:locale" property="og:locale" content="en_IN" />
+              <meta key="og:image" property="og:image" content={`${SITE_URL}${siteCardPath('home')}`} />
               <meta key="twitter:card" name="twitter:card" content="summary_large_image" />
-              <meta key="twitter:image" name="twitter:image" content={`${SITE_URL}/logo.png`} />
+              <meta key="twitter:image" name="twitter:image" content={`${SITE_URL}${siteCardPath('home')}`} />
             </Head>
             <Component {...pageProps} />
           </main>

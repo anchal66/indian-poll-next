@@ -165,3 +165,16 @@ export function timeAgo(ms: number, now = Date.now()): string {
   if (s < 7 * 86400) return `${Math.round(s / 86400)}d`;
   return new Date(ms).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
 }
+
+/** "Hot" ranking: votes, decayed by age; closed polls sink to the bottom. */
+export const trendScore = (p: Poll, now: number) => {
+  const hours = Math.max(0, (now - (p.createdAt || 0)) / 3600e3);
+  return (p.totalVoters + 1) / Math.pow(hours + 2, 1.4) + (isClosed(p, now) ? -1e6 : 0);
+};
+
+/** Tags are stored as slugs (see slugify), so a tag is its own URL segment. */
+export const TAG_RE = /^[a-z0-9-]{1,50}$/;
+export const tagPath = (tag: string) => `/tag/${tag}`;
+
+/** Link-preview card for a list page: "home", "category-<slug>" or "tag-<tag>" (see lib/og/site). */
+export const siteCardPath = (key: string) => `/api/og-site/${key}`;

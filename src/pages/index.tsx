@@ -22,7 +22,7 @@ import FeedPost from '../components/FeedPost';
 import { SEARCH_EVENT } from '../components/MobileNav';
 import type { Poll } from '../types/poll';
 import { CATEGORIES, categorySlug } from '../types/poll';
-import { compactNumber, isClosed, SITE_NAME, SITE_URL } from '../lib/pollUtils';
+import { compactNumber, isClosed, SITE_NAME, SITE_URL, siteCardPath, tagPath, trendScore } from '../lib/pollUtils';
 
 type Sort = 'trending' | 'new' | 'ending' | 'top';
 
@@ -34,11 +34,6 @@ const SORTS: { value: Sort; label: string; Icon: typeof WhatshotIcon }[] = [
 ];
 
 const PAGE = 12;
-
-const trendScore = (p: Poll, now: number) => {
-  const hours = Math.max(0, (now - (p.createdAt || 0)) / 3600e3);
-  return (p.totalVoters + 1) / Math.pow(hours + 2, 1.4) + (isClosed(p, now) ? -1e6 : 0);
-};
 
 const DESCRIPTION =
   "Create free polls in seconds — text, multiple-choice, image and This-or-That polls with live results and share cards made for WhatsApp, Instagram and X. India's home for opinion polls on elections, cricket, Bollywood, business and more.";
@@ -187,6 +182,20 @@ const Home: React.FC<HomeProps> = ({ initialPolls, generatedAt }) => {
     return () => io.disconnect();
   }, [hasMore, limit]);
 
+  // What's trending right now, for search engines (from the server-rendered snapshot).
+  const trendingLd = useMemo(() => {
+    const top = [...(initialPolls || [])].sort((a, b) => trendScore(b, generatedAt) - trendScore(a, generatedAt)).slice(0, 20);
+    if (!top.length) return null;
+    return {
+      '@context': 'https://schema.org',
+      '@type': 'ItemList',
+      name: 'Trending polls in India',
+      itemListOrder: 'https://schema.org/ItemListOrderDescending',
+      numberOfItems: top.length,
+      itemListElement: top.map((p, i) => ({ '@type': 'ListItem', position: i + 1, url: `${SITE_URL}/${p.url}`, name: p.title })),
+    };
+  }, [initialPolls, generatedAt]);
+
   const totalVoters = polls?.reduce((s, p) => s + p.totalVoters, 0) ?? 0;
   const categoryCounts = useMemo(() => {
     const m = new Map<string, number>();
@@ -211,7 +220,6 @@ const Home: React.FC<HomeProps> = ({ initialPolls, generatedAt }) => {
     const el = feedTop.current;
     if (el && el.getBoundingClientRect().top < 0) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
   };
-  const filterTag = (t: string) => pick(() => setSearch(`#${t}`));
   const askQuestion = (e: React.FormEvent) => {
     e.preventDefault();
     const q = question.trim();
@@ -265,8 +273,15 @@ const Home: React.FC<HomeProps> = ({ initialPolls, generatedAt }) => {
         <meta key="twitter:title" name="twitter:title" content={`${SITE_NAME} | India's opinion platform`} />
         <meta key="twitter:description" name="twitter:description" content={DESCRIPTION} />
         <meta name="robots" content="index, follow, max-image-preview:large" />
-        <meta key="og:image" property="og:image" content={`${SITE_URL}/logo.png`} />
+        <meta key="og:image" property="og:image" content={`${SITE_URL}${siteCardPath('home')}`} />
+        <meta key="og:image:type" property="og:image:type" content="image/jpeg" />
+        <meta key="og:image:width" property="og:image:width" content="1200" />
+        <meta key="og:image:height" property="og:image:height" content="630" />
+        <meta key="og:image:alt" property="og:image:alt" content="Ask India anything — today's trending polls on Indian Votes" />
+        <meta key="twitter:image" name="twitter:image" content={`${SITE_URL}${siteCardPath('home')}`} />
+        <meta key="twitter:image:alt" name="twitter:image:alt" content="Ask India anything — today's trending polls on Indian Votes" />
         <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(SITE_JSON_LD) }} />
+        {trendingLd && <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(trendingLd) }} />}
       </Head>
 
       <Container
@@ -451,9 +466,7 @@ const Home: React.FC<HomeProps> = ({ initialPolls, generatedAt }) => {
                       poll={p}
                       user={user}
                       onRequireSignIn={googleSignIn}
-                      onVoted={() => showMessage('Your vote is in! 🎉', 'success')}
                       onError={(m) => showMessage(m, 'error')}
-                      onTag={filterTag}
                     />
                   );
                   return i === 2 ? [post, inlineIntro] : [post];
@@ -499,7 +512,8 @@ const Home: React.FC<HomeProps> = ({ initialPolls, generatedAt }) => {
               {trendingTags.map(([t, s]) => (
                 <ButtonBase
                   key={t}
-                  onClick={() => filterTag(t)}
+                  component={Link}
+                  href={tagPath(t)}
                   sx={{ display: 'block', width: '100%', textAlign: 'left', px: 2.5, py: 1, '&:hover': { bgcolor: 'rgba(255,255,255,.04)' } }}
                 >
                   <Typography fontWeight={700}>#{t}</Typography>

@@ -1,0 +1,22 @@
+{
+  "name": "Indian Votes — Ask India anything",
+  "short_name": "IndianVotes",
+  "description": "India's free poll maker and opinion feed. Vote on trending polls and see what India thinks, live.",
+  "id": "/",
+  "start_url": "/?utm_source=pwa&utm_medium=homescreen",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#0B0F1A",
+  "theme_color": "#0B0F1A",
+  "lang": "en-IN",
+  "categories": ["social", "news", "entertainment"],
+  "icons": [
+    { "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" }
+  ],
+  "shortcuts": [
+    { "name": "Create a poll", "short_name": "Create", "url": "/create?utm_source=pwa", "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192" }] },
+    { "name": "My polls", "short_name": "My polls", "url": "/mypolls?utm_source=pwa", "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192" }] }
+  ]
+}

@@ -123,7 +123,8 @@ const CreatePoll: React.FC = () => {
   // Pre-fill from the home-page composer: /create?type=versus&title=...
   useEffect(() => {
     if (!router.isReady) return;
-    const { type: qType, title: qTitle } = router.query;
+    const { type: qType, title: qTitle, tag: qTag } = router.query;
+    if (typeof qTag === 'string' && /^[a-z0-9-]{1,50}$/.test(qTag)) setTags((cur) => (cur.length ? cur : [qTag]));
     if (typeof qType === 'string' && ['single', 'multiple', 'image', 'versus'].includes(qType)) setType(qType as PollType);
     if (typeof qTitle === 'string' && qTitle.trim()) setTitle((t) => t || qTitle.trim().slice(0, 140));
     // eslint-disable-next-line react-hooks/exhaustive-deps

@@ -1,11 +1,10 @@
 // Link-preview version of the share card: rendered and compressed to JPEG in one step (Node runtime).
 // PNG cards with photos can pass 500 KB, and crawlers like WhatsApp drop large or slow preview images.
 import type { NextApiRequest, NextApiResponse } from 'next';
-import { readFile } from 'node:fs/promises';
-import path from 'node:path';
 import { ImageResponse } from 'next/og';
 import sharp from 'sharp';
-import { buildShareImage, fontList, parseFormat, SHARE_IMAGE_CACHE, type FontData } from '../../../lib/og/render';
+import { buildShareImage, fontList, parseFormat, SHARE_IMAGE_CACHE } from '../../../lib/og/render';
+import { loadFonts } from '../../../lib/og/nodeFonts';
 
 /** Downloads one poll image and shrinks it to thumbnail size (the card never shows it larger). */
 async function prepareImage(url: string): Promise<string | null> {
@@ -19,17 +18,6 @@ async function prepareImage(url: string): Promise<string | null> {
 
 export const config = { maxDuration: 30 };
 
-const FONT_DIR = path.join(process.cwd(), 'src/assets/fonts');
-let fonts: Promise<FontData> | null = null;
-const loadFonts = () =>
-  (fonts ||= Promise.all(
-    ['plus-jakarta-sans-latin-500-normal.woff', 'plus-jakarta-sans-latin-800-normal.woff', 'noto-sans-devanagari-devanagari-700-normal.woff'].map(
-      async (f) => {
-        const b = await readFile(path.join(FONT_DIR, f));
-        return b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) as ArrayBuffer;
-      },
-    ),
-  ).then(([regular, bold, hindi]) => ({ regular, bold, hindi })));
 
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
   const slug = String(req.query.url || '');

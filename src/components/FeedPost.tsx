@@ -2,16 +2,19 @@
 import React, { useEffect, useRef, useState } from 'react';
 import type { User } from 'firebase/auth';
 import Link from 'next/link';
-import { Avatar, Box, Button, Typography, alpha } from '@mui/material';
+import { Avatar, Box, Button, IconButton, Tooltip, Typography, alpha } from '@mui/material';
+import WhatsAppIcon from '@mui/icons-material/WhatsApp';
 import ChatIcon from '@mui/icons-material/ChatBubbleOutlineRounded';
 import ArrowIcon from '@mui/icons-material/ArrowForwardRounded';
 import HowToVoteIcon from '@mui/icons-material/HowToVoteRounded';
 import type { Poll, PollOption } from '../types/poll';
 import { POLL_TYPE_LABELS, categorySlug } from '../types/poll';
-import { timeAgo } from '../lib/pollUtils';
+import { optionLabel, pollUrl, tagPath, timeAgo } from '../lib/pollUtils';
 import PollVoting from './PollVoting';
 import Countdown from './Countdown';
 import ShareButton from './ShareButton';
+import ShareDialog from './ShareDialog';
+import ShareIcon from './ShareIcon';
 import FeedComments, { type FeedCommentsHandle } from './FeedComments';
 
 interface Props {
@@ -20,8 +23,6 @@ interface Props {
   onRequireSignIn: () => void;
   onVoted?: (poll: Poll, options: PollOption[]) => void;
   onError?: (message: string) => void;
-  /** Clicking a #tag filters the feed instead of navigating. */
-  onTag?: (tag: string) => void;
 }
 
 const actionSx = {
@@ -30,9 +31,12 @@ const actionSx = {
   '&:hover': { color: 'text.primary', bgcolor: 'rgba(255,255,255,.04)' },
 };
 
-const FeedPost: React.FC<Props> = ({ poll, user, onRequireSignIn, onVoted, onError, onTag }) => {
+const FeedPost: React.FC<Props> = ({ poll, user, onRequireSignIn, onVoted, onError }) => {
   const comments = useRef<FeedCommentsHandle>(null);
   const [commentCount, setCommentCount] = useState(0);
+  // What the reader just voted for: drives the "ask your friends" prompt.
+  const [picked, setPicked] = useState<string[] | null>(null);
+  const [shareOpen, setShareOpen] = useState(false);
   // Relative time only after mount, so server and client HTML match.
   const [ago, setAgo] = useState('');
   useEffect(() => {
@@ -104,13 +108,7 @@ const FeedPost: React.FC<Props> = ({ poll, user, onRequireSignIn, onVoted, onErr
       {poll.tags.length > 0 && (
         <Box display="flex" flexWrap="wrap" columnGap={1.25} mt={0.75}>
           {poll.tags.slice(0, 5).map((t) => (
-            <Box
-              key={t}
-              component="button"
-              type="button"
-              onClick={() => onTag?.(t)}
-              sx={{ all: 'unset', cursor: 'pointer', color: '#7DB4FF', fontSize: 14, fontWeight: 600, '&:hover': { textDecoration: 'underline' } }}
-            >
+            <Box key={t} component={Link} href={tagPath(t)} sx={{ color: '#7DB4FF', fontSize: 14, fontWeight: 600, '&:hover': { textDecoration: 'underline' } }}>
               #{t}
             </Box>
           ))}
@@ -130,10 +128,56 @@ const FeedPost: React.FC<Props> = ({ poll, user, onRequireSignIn, onVoted, onErr
           poll={poll}
           uid={user?.uid ?? null}
           onRequireSignIn={onRequireSignIn}
-          onVoted={(opts) => onVoted?.(poll, opts)}
+          onVoted={(opts) => {
+            setPicked(opts.map((o) => optionLabel(o, poll.options.findIndex((x) => x.id === o.id))));
+            onVoted?.(poll, opts);
+          }}
           onError={onError}
         />
       </Box>
+
+      {picked && (
+        <Box
+          mt={1.5}
+          p={1.5}
+          display="flex"
+          alignItems="center"
+          gap={1.25}
+          flexWrap="wrap"
+          sx={{
+            borderRadius: 3,
+            bgcolor: alpha(poll.accent, 0.1),
+            border: `1px solid ${alpha(poll.accent, 0.3)}`,
+            animation: 'iv-pop .4s ease-out',
+          }}
+        >
+          <Typography variant="body2" sx={{ flex: '1 1 180px' }}>
+            🎉 You picked <b>{picked.join(', ')}</b>. What will your friends pick?
+          </Typography>
+          <Box display="flex" gap={0.75} alignItems="center">
+            <Button
+              size="small"
+              variant="contained"
+              component="a"
+              href={`https://wa.me/?text=${encodeURIComponent(
+                `I voted "${picked.join(', ')}" on "${poll.title}" 🗳️ What's your pick?\n${pollUrl(poll.url, 'whatsapp')}`,
+              )}`}
+              target="_blank"
+              rel="noopener"
+              startIcon={<WhatsAppIcon />}
+              sx={{ background: '#25D366', color: '#fff', '&:hover': { background: '#1ebe5b' } }}
+            >
+              Ask on WhatsApp
+            </Button>
+            <Tooltip title="More ways to share">
+              <IconButton size="small" onClick={() => setShareOpen(true)} aria-label="More ways to share" sx={{ border: '1px solid rgba(255,255,255,.16)' }}>
+                <ShareIcon fontSize="small" />
+              </IconButton>
+            </Tooltip>
+          </Box>
+        </Box>
+      )}
+      {shareOpen && <ShareDialog open={shareOpen} onClose={() => setShareOpen(false)} poll={poll} votedFor={picked || undefined} />}
 
       <Box display="flex" alignItems="center" gap={0.5} mt={1.5} pt={0.75} mx={-1} sx={{ borderTop: '1px solid rgba(255,255,255,.06)' }}>
         <Button size="small" color="inherit" startIcon={<ChatIcon />} onClick={() => comments.current?.focus()} sx={actionSx}>

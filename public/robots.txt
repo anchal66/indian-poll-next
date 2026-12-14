@@ -5,5 +5,6 @@ Disallow: /embed/
 Disallow: /api/
 Allow: /api/og/
 Allow: /api/og-jpg/
+Allow: /api/og-site/
 
 Sitemap: https://www.indianvotes.com/sitemap.xml

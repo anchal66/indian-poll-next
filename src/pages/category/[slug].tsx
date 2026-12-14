@@ -10,7 +10,7 @@ import { subscribePolls } from '../../services/pollService';
 import { useAuth } from '../../services/authService';
 import { useSnackbar } from '@/context/SnackbarContext';
 import { fetchPollsByCategory } from '../../lib/firestoreRest';
-import { compactNumber, SITE_NAME, SITE_URL } from '../../lib/pollUtils';
+import { compactNumber, siteCardPath, SITE_NAME, SITE_URL } from '../../lib/pollUtils';
 import { CATEGORIES, CATEGORY_INTROS, categoryFromSlug, categorySlug, type Poll } from '../../types/poll';
 
 interface Props {
@@ -61,7 +61,14 @@ const CategoryPage: React.FC<Props> = ({ category, polls: initialPolls }) => {
         <meta key="og:title" property="og:title" content={`${category} polls | ${SITE_NAME}`} />
         <meta key="og:description" property="og:description" content={intro} />
         <meta key="og:url" property="og:url" content={url} />
-        {polls[0] && <meta key="og:image" property="og:image" content={`${SITE_URL}/api/og/${polls[0].url}?format=card`} />}
+        <meta key="og:image" property="og:image" content={`${SITE_URL}${siteCardPath(`category-${categorySlug(category)}`)}`} />
+        <meta key="og:image:type" property="og:image:type" content="image/jpeg" />
+        <meta key="og:image:width" property="og:image:width" content="1200" />
+        <meta key="og:image:height" property="og:image:height" content="630" />
+        <meta key="og:image:alt" property="og:image:alt" content={`Trending ${category.toLowerCase()} polls on ${SITE_NAME}`} />
+        <meta key="twitter:title" name="twitter:title" content={`${category} polls | ${SITE_NAME}`} />
+        <meta key="twitter:description" name="twitter:description" content={intro} />
+        <meta key="twitter:image" name="twitter:image" content={`${SITE_URL}${siteCardPath(`category-${categorySlug(category)}`)}`} />
         <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }} />
       </Head>
       <Container maxWidth={false} sx={{ maxWidth: 680, py: { xs: 3, md: 6 } }}>
@@ -86,7 +93,6 @@ const CategoryPage: React.FC<Props> = ({ category, polls: initialPolls }) => {
               poll={p}
               user={user}
               onRequireSignIn={googleSignIn}
-              onVoted={() => showMessage('Your vote is in! 🎉', 'success')}
               onError={(m) => showMessage(m, 'error')}
             />
           ))}

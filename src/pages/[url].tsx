@@ -22,7 +22,7 @@ import Confetti from '../components/Confetti';
 import type { Poll, PollOption } from '../types/poll';
 import { POLL_TYPE_LABELS, categorySlug } from '../types/poll';
 import RemovedPoll from '../components/RemovedPoll';
-import { canSeeResults, formatPercent, isClosed, isHidden, removedPollStub, previewImageUrl, optionLabel, SITE_NAME, SITE_URL, totalVotes } from '../lib/pollUtils';
+import { canSeeResults, formatPercent, isClosed, isHidden, removedPollStub, previewImageUrl, optionLabel, SITE_NAME, SITE_URL, tagPath, totalVotes } from '../lib/pollUtils';
 
 interface PollPageProps {
   poll: Poll;
@@ -166,6 +166,10 @@ const PollPage: React.FC<PollPageProps> = ({ poll: initialPoll, related, geo: in
         {poll.tags.length > 0 && <meta name="keywords" content={poll.tags.join(', ')} />}
         {poll.createdAt > 0 && <meta property="article:published_time" content={new Date(poll.createdAt).toISOString()} />}
         <meta property="article:section" content={poll.category} />
+        {poll.tags.map((t) => (
+          <meta key={`tag-${t}`} property="article:tag" content={t} />
+        ))}
+        <meta key="twitter:image:alt" name="twitter:image:alt" content={`Live results: ${poll.title}`} />
         <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(structuredData) }} />
         <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumbs) }} />
       </Head>
@@ -244,7 +248,7 @@ const PollPage: React.FC<PollPageProps> = ({ poll: initialPoll, related, geo: in
           >
             <Box display="flex" gap={0.75} flexWrap="wrap">
               {poll.tags.map((t) => (
-                <Chip key={t} size="small" label={`#${t}`} variant="outlined" component={Link} href={`/?q=${encodeURIComponent(t)}`} clickable />
+                <Chip key={t} size="small" label={`#${t}`} variant="outlined" component={Link} href={tagPath(t)} clickable />
               ))}
             </Box>
             <Box display="flex" gap={1}>

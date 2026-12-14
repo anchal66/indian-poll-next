@@ -1,7 +1,7 @@
-// Dynamic XML sitemap: home, create, every category and every poll.
+// Dynamic XML sitemap: home, create, every category, every #tag and every poll.
 import type { GetServerSideProps } from 'next';
 import { fetchAllPolls } from '../lib/firestoreRest';
-import { SITE_URL } from '../lib/pollUtils';
+import { SITE_URL, TAG_RE, tagPath } from '../lib/pollUtils';
 import { CATEGORIES, categorySlug } from '../types/poll';
 
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
@@ -15,10 +15,19 @@ export const getServerSideProps: GetServerSideProps = async ({ res }) => {
   }
   const now = new Date().toISOString();
   const used = new Set(polls.map((p) => p.category));
+  // Tag pages, each dated by its newest poll.
+  const tags = new Map<string, number>();
+  polls.forEach((p) => p.tags.forEach((t) => TAG_RE.test(t) && tags.set(t, Math.max(tags.get(t) || 0, p.createdAt || 0))));
   const urls = [
     { loc: `${SITE_URL}/`, lastmod: now, freq: 'hourly', pri: '1.0' },
     { loc: `${SITE_URL}/create`, lastmod: now, freq: 'monthly', pri: '0.6' },
     ...CATEGORIES.filter((c) => used.has(c)).map((c) => ({ loc: `${SITE_URL}/category/${categorySlug(c)}`, lastmod: now, freq: 'daily', pri: '0.8' })),
+    ...[...tags.entries()].map(([t, newest]) => ({
+      loc: `${SITE_URL}${tagPath(t)}`,
+      lastmod: new Date(newest || Date.now()).toISOString(),
+      freq: 'daily',
+      pri: '0.6',
+    })),
     ...polls.map((p) => ({
       loc: `${SITE_URL}/${encodeURIComponent(p.url)}`,
       lastmod: new Date(p.createdAt || Date.now()).toISOString(),

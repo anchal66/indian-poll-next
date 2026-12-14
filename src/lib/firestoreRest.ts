@@ -89,6 +89,28 @@ export async function fetchPollsByCategory(category: string, limit = 200): Promi
     .filter((p) => !isHidden(p));
 }
 
+/** Polls carrying one #tag (server-side; used for tag pages). Tags are stored as slugs. */
+export async function fetchPollsByTag(tag: string, limit = 200): Promise<Poll[]> {
+  const res = await fetch(`${BASE}/projects/${PROJECT_ID}/databases/(default)/documents:runQuery?key=${API_KEY}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      structuredQuery: {
+        from: [{ collectionId: 'polls' }],
+        where: { fieldFilter: { field: { fieldPath: 'tags' }, op: 'ARRAY_CONTAINS', value: { stringValue: tag } } },
+        limit,
+      },
+    }),
+    cache: 'no-store',
+  });
+  if (!res.ok) throw new Error(`Firestore REST ${res.status}`);
+  const rows: { document?: { name: string; fields: Record<string, FsValue> } }[] = await res.json();
+  return rows
+    .filter((r) => r.document)
+    .map((r) => normalizePoll(r.document!.name.split('/').pop() as string, decodeFields(r.document!.fields || {})))
+    .filter((p) => !isHidden(p));
+}
+
 const DOCS = `${BASE}/projects/${PROJECT_ID}/databases/(default)/documents`;
 
 /** Results by place for a poll ({} when nobody with a known location has voted). */

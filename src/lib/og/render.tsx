@@ -14,13 +14,13 @@ export const SIZES: Record<Format, { width: number; height: number }> = {
 };
 
 
-const BG = '#0B0F1A';
+export const BG = '#0B0F1A';
 const host = SITE_URL.replace(/^https?:\/\//, '');
 
-const clampText = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1).trimEnd()}…` : s);
+export const clampText = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1).trimEnd()}…` : s);
 const titleSize = (title: string, base: number) => (title.length > 90 ? base * 0.62 : title.length > 55 ? base * 0.78 : base);
 
-function Brand({ accent, scale = 1 }: { accent: string; scale?: number }) {
+export function Brand({ accent, scale = 1 }: { accent: string; scale?: number }) {
   return (
     <div style={{ display: 'flex', alignItems: 'center', gap: 12 * scale }}>
       <div style={{ display: 'flex', width: 40 * scale, height: 40 * scale, borderRadius: 12 * scale, overflow: 'hidden', flexDirection: 'column' }}>
