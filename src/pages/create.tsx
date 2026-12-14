@@ -55,6 +55,9 @@ const DURATIONS = [
   { label: 'Custom date…', ms: -1 },
 ];
 
+/** New polls close after 30 days unless the creator picks otherwise. */
+const DEFAULT_DURATION = 30 * 86400e3;
+
 /** Firestore rules validate at most 12 options per vote. */
 const MAX_OPTIONS = 12;
 
@@ -91,7 +94,7 @@ const CreatePoll: React.FC = () => {
   const [options, setOptions] = useState<PollOption[]>([newOption(), newOption()]);
   const [category, setCategory] = useState<string>('Politics');
   const [tags, setTags] = useState<string[]>([]);
-  const [duration, setDuration] = useState(0);
+  const [duration, setDuration] = useState(DEFAULT_DURATION);
   const [customEnd, setCustomEnd] = useState('');
   const [resultsVisibility, setResultsVisibility] = useState<ResultsVisibility>('always');
   const [requireSignIn, setRequireSignIn] = useState(false);
