@@ -18,8 +18,8 @@
     "deploy:functions": "npx -y firebase-tools@latest deploy --only functions --project indianvotes-app"
   },
   "dependencies": {
-    "@emotion/react": "^11.11.4",
-    "@emotion/styled": "^11.11.5",
+    "@emotion/react": "^11.14.0",
+    "@emotion/styled": "^11.14.1",
     "@mui/icons-material": "^5.15.18",
     "@mui/material": "^5.15.18",
     "firebase": "^13.5.0",
