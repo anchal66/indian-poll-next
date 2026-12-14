@@ -1,54 +1,38 @@
-import React from 'react';
-import { Button } from '@mui/material';
-import ShareIcon from '@mui/icons-material/Share';
-import { useSnackbar } from '../context/SnackbarContext';
+import React, { useState } from 'react';
+import { Button, ButtonProps, IconButton, Tooltip } from '@mui/material';
+import ShareIcon from '@mui/icons-material/IosShare';
+import type { Poll } from '../types/poll';
+import ShareDialog from './ShareDialog';
 
 interface ShareButtonProps {
-  title: string;
-  url: string;
-  sharingMessage: string;
-  imageUrl?: string;
+  poll: Poll;
+  iconOnly?: boolean;
+  variant?: ButtonProps['variant'];
+  size?: ButtonProps['size'];
 }
 
-const ShareButton: React.FC<ShareButtonProps> = ({ title, url, sharingMessage, imageUrl }) => {
-  const { showMessage } = useSnackbar();
-  const defaultImageUrl = '/logo.png'; // Path to the default image in the public directory
-
-  const handleShare = async () => {
-    const fullMessage = `${sharingMessage}\n${url}`;
-
-    if (navigator.share) {
-      try {
-        await navigator.share({
-          title: title,
-          text: fullMessage,
-        });
-        showMessage('Content shared successfully!', 'success');
-      } catch (error) {
-        console.error('Error sharing', error);
-        showMessage('Error sharing content.', 'error');
-      }
-    } else {
-      // Fallback: Copy to clipboard
-      try {
-        await navigator.clipboard.writeText(fullMessage);
-        showMessage('Sharing message copied to clipboard', 'success');
-      } catch (error) {
-        console.error('Could not copy text: ', error);
-        showMessage('Failed to copy message to clipboard.', 'error');
-      }
-    }
+const ShareButton: React.FC<ShareButtonProps> = ({ poll, iconOnly, variant = 'outlined', size }) => {
+  const [open, setOpen] = useState(false);
+  const openDialog = (e: React.MouseEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    setOpen(true);
   };
-
   return (
-    <Button
-      variant="contained"
-      color="primary"
-      startIcon={<ShareIcon />}
-      onClick={handleShare}
-    >
-      Share
-    </Button>
+    <>
+      {iconOnly ? (
+        <Tooltip title="Share">
+          <IconButton onClick={openDialog} aria-label="Share poll" size={size}>
+            <ShareIcon fontSize="small" />
+          </IconButton>
+        </Tooltip>
+      ) : (
+        <Button variant={variant} color={variant === 'contained' ? 'primary' : 'inherit'} startIcon={<ShareIcon />} onClick={openDialog} size={size}>
+          Share
+        </Button>
+      )}
+      {open && <ShareDialog open={open} onClose={() => setOpen(false)} poll={poll} />}
+    </>
   );
 };
 

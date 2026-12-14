@@ -1,0 +1,77 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() { return request.auth != null; }
+    function isCreator() { return signedIn() && resource.data.creatorUid == request.auth.uid; }
+    function changed() { return request.resource.data.diff(resource.data).affectedKeys(); }
+
+    // ---- vote validation (rules have no loops, so the 12 option slots are unrolled;
+    // 12 is also the most a poll may have, which keeps each check under Firestore's 1,000-expression limit) ----
+    // Votes option i gained in this write: 0 or 1 when valid, -100 when the option was tampered with
+    // (label/image changed, votes decreased or increased by more than one). Slots past the end count 0.
+    function delta(o, n, i) {
+      return i >= o.size() ? 0 : optDelta(o[i], n[i]);
+    }
+    function optDelta(before, after) {
+      let dv = after.votes - before.get('votes', 0);
+      return (dv in [0, 1] && after.text == before.text && after.get('imageUrl', '') == before.get('imageUrl', '')) ? dv : -100;
+    }
+    // A vote adds between 1 and maxChoices votes in total, and never tampers with any option.
+    function validVote(o, n, max) {
+      let total = delta(o, n, 0) + delta(o, n, 1) + delta(o, n, 2) + delta(o, n, 3) + delta(o, n, 4) + delta(o, n, 5)
+        + delta(o, n, 6) + delta(o, n, 7) + delta(o, n, 8) + delta(o, n, 9) + delta(o, n, 10) + delta(o, n, 11);
+      return total >= 1 && total <= max;
+    }
+    function pollOpen() {
+      return resource.data.get('closed', false) == false
+        && (resource.data.get('endsAt', null) == null || resource.data.endsAt > request.time.toMillis());
+    }
+
+    match /polls/{pollId} {
+      // Polls are public: anyone can read them (needed for SSR, share images and embeds).
+      allow read: if true;
+
+      // Only signed-in users can create, always as themselves, starting with zero votes.
+      allow create: if signedIn()
+        && request.resource.data.creatorUid == request.auth.uid
+        && request.resource.data.title is string
+        && request.resource.data.title.size() > 0
+        && request.resource.data.title.size() <= 200
+        && request.resource.data.url is string
+        && request.resource.data.url.matches('^[a-z0-9-]{1,60}$')
+        && request.resource.data.options is list
+        && request.resource.data.options.size() >= 2
+        && request.resource.data.options.size() <= 12
+        && request.resource.data.get('maxChoices', 1) <= request.resource.data.options.size()
+        && request.resource.data.totalVoters == 0
+        && request.resource.data.voters.size() == 0;
+
+      // Creator can edit settings (e.g. close/reopen) but cannot tamper with vote data.
+      allow update: if isCreator()
+        && !changed().hasAny(['creatorUid', 'url', 'voters', 'totalVoters', 'options']);
+
+      // Voting: anyone may update only the vote fields, adding exactly one voter.
+      allow update: if changed().hasOnly(['options', 'voters', 'totalVoters'])
+        // (polls created before totalVoters existed get it initialised on their first vote)
+        && request.resource.data.totalVoters == resource.data.get('totalVoters', request.resource.data.totalVoters - 1) + 1
+        && request.resource.data.options.size() == resource.data.options.size()
+        && resource.data.options.size() <= 12
+        && pollOpen()
+        && validVote(resource.data.options, request.resource.data.options, resource.data.get('maxChoices', 1))
+        && (resource.data.get('requireSignIn', false) == false || signedIn())
+        && (
+          // signed-in voters must add their own uid exactly once
+          (signedIn()
+            && !(request.auth.uid in resource.data.get('voters', []))
+            && request.resource.data.voters.toSet().difference(resource.data.get('voters', []).toSet()) == [request.auth.uid].toSet()
+            && request.resource.data.voters.size() == resource.data.get('voters', []).size() + 1)
+          ||
+          // anonymous voters leave the voter list untouched
+          (!signedIn() && request.resource.data.get('voters', []) == resource.data.get('voters', []))
+        );
+
+      allow delete: if isCreator();
+    }
+  }
+}

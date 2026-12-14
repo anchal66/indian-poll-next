@@ -1,0 +1,8 @@
+User-agent: *
+Allow: /
+Disallow: /mypolls
+Disallow: /embed/
+Disallow: /api/
+Allow: /api/og/
+
+Sitemap: https://www.indianvotes.com/sitemap.xml

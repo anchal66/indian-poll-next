@@ -1,40 +1,93 @@
-This is a [Next.js](https://nextjs.org/) project bootstrapped with [`create-next-app`](https://github.com/vercel/next.js/tree/canary/packages/create-next-app).
+# Indian Votes 🇮🇳
 
-## Getting Started
+Create and share polls with live results — [www.indianvotes.com](https://www.indianvotes.com)
 
-First, run the development server:
+Next.js 14 (pages router) · MUI · Firebase (Auth, Firestore, Storage) · `next/og` share images
+
+## Features
+
+**Poll types**
+- **Single choice** and **multiple choice** (with a max-choices limit)
+- **Image polls** — a grid of pictures
+- **This or That** — two pictures head-to-head with a VS badge
+- Any option can be **text**, **picture + text** (picture shown as an icon) or **picture only** (shown large).
+  When every option is a picture the poll automatically becomes a picture grid.
+
+**Creating**
+- Drag-and-drop / paste / click image uploads, compressed in the browser and stored in Firebase Storage
+- Cover image, category, tags, accent colour
+- Closing time (1h … 30 days or custom), **hidden results** (after voting / after closing), optional Google sign-in to vote
+- Live preview while you build, custom share message and link, availability check for the link
+
+**Voting & results**
+- Atomic voting (Firestore transactions) with **real-time results**, animated bars, leader badge, “Your vote” marker, % ⇄ count toggle
+- Confetti + an “I voted for …” share prompt after voting
+- Creator dashboard: stats, close/reopen, CSV export, delete (also removes uploaded images)
+
+**Sharing**
+- Auto-generated share images with live results in three formats (`/api/og/<slug>?format=card|square|story`):
+  1200×630 link card (WhatsApp, X, Facebook, LinkedIn, Telegram), 1080×1080 post, 1080×1920 story
+- One-tap WhatsApp, X, Facebook, LinkedIn, Telegram, Reddit, Email, native share
+- **Share image** sends the actual picture through the phone’s share sheet (Instagram / WhatsApp Status)
+- QR code download, embeddable live widget (`/embed/<slug>`), UTM-tagged links per network
+
+**SEO**
+- Poll, home and category pages are server-rendered with incremental static regeneration
+- `sitemap.xml` (polls, categories, images), `robots.txt`, canonical URLs on `www`
+- JSON-LD: `QAPage`, `BreadcrumbList`, `CollectionPage`/`ItemList`, `WebSite` + sitelinks `SearchAction`, `Organization`
+- Category landing pages (`/category/cricket` …), related polls, server-rendered results summary for snippets
+
+## Local development (no production data touched)
+
+Requires Node 18+ and Java 11+ (for the Firebase emulators).
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+npm install
+npm run emulators       # terminal 1 – Auth, Firestore & Storage emulators (UI on http://127.0.0.1:4000)
+npm run dev:emulator    # terminal 2 – app on http://localhost:3000
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+In emulator mode you can sign in without the popup from the browser console: `__ivEmulatorSignIn('Test User')`.
 
-You can start editing the page by modifying `pages/index.tsx`. The page auto-updates as you edit the file.
+## Setting up a Firebase project
 
-[API routes](https://nextjs.org/docs/api-routes/introduction) can be accessed on [http://localhost:3000/api/hello](http://localhost:3000/api/hello). This endpoint can be edited in `pages/api/hello.ts`.
+1. Create a project in the [Firebase console](https://console.firebase.google.com) and add a **Web app**.
+2. **Authentication** → enable **Google**. Under *Settings → Authorized domains* add `indianvotes.com` and `www.indianvotes.com`.
+3. **Firestore** → create a database (production mode).
+4. **Storage** → enable it (requires the **Blaze** pay-as-you-go plan; the free allowance covers small sites).
+5. Copy `.env.example` to `.env.local` (and to your Vercel project settings) and fill in the web-app config:
 
-The `pages/api` directory is mapped to `/api/*`. Files in this directory are treated as [API routes](https://nextjs.org/docs/api-routes/introduction) instead of React pages.
+   ```
+   NEXT_PUBLIC_SITE_URL=https://www.indianvotes.com
+   NEXT_PUBLIC_FIREBASE_API_KEY=...
+   NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN=www.indianvotes.com   # served via the /__/auth proxy in next.config.mjs
+   NEXT_PUBLIC_FIREBASE_PROJECT_ID=...
+   NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET=...
+   NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID=...
+   NEXT_PUBLIC_FIREBASE_APP_ID=...
+   ```
 
-This project uses [`next/font`](https://nextjs.org/docs/basic-features/font-optimization) to automatically optimize and load Inter, a custom Google Font.
+   Using your own domain as `authDomain` keeps Google sign-in working in Safari and in the in-app browsers of
+   Instagram/Facebook/WhatsApp. Add `https://www.indianvotes.com/__/auth/handler` to the OAuth client’s
+   *Authorized redirect URIs* in Google Cloud Console → APIs & Services → Credentials.
+6. Point `.firebaserc` at the new project and deploy the security rules (`npm run deploy:rules` for `indianvotes-app`):
 
-## Learn More
+   ```bash
+   npx firebase-tools@13 deploy --only firestore:rules,storage --project <your-project-id>
+   ```
 
-To learn more about Next.js, take a look at the following resources:
+## Security rules
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+`firestore.rules` lets anyone read polls, but writes are tightly validated:
+- creators can only create polls as themselves, starting from zero votes, with 2–12 options
+- a vote may only add 1 vote per option, between 1 and `maxChoices` in total, increment `totalVoters` by exactly one,
+  add only the voter’s own uid, and is rejected once the poll is closed or past its end time
+- only the creator can close/reopen or delete; nobody can rewrite options or vote counts
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js/) - your feedback and contributions are welcome!
+`storage.rules` allows public reads and owner-only uploads of images under 5 MB at `polls/<uid>/…`.
 
-## Deploy on Vercel
+## SEO checklist after deploying
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/deployment) for more details.
+1. Verify `https://www.indianvotes.com` in [Google Search Console](https://search.google.com/search-console) and submit `https://www.indianvotes.com/sitemap.xml`.
+2. Use *URL Inspection* on a few poll pages and request indexing.
+3. Check share previews with the [Facebook Sharing Debugger](https://developers.facebook.com/tools/debug/) and the [Rich Results Test](https://search.google.com/test/rich-results).
