@@ -117,7 +117,7 @@ export const slugify = (s: string, max = 50) => {
 export const pollUrl = (slug: string, source?: string) =>
   `${SITE_URL}/${slug}${source ? `?utm_source=${source}&utm_medium=social&utm_campaign=poll_share` : ''}`;
 
-export const ogImageUrl = (slug: string, format: 'card' | 'story' | 'square' = 'card', v?: number) =>
+export const ogImageUrl = (slug: string, format: 'card' | 'story' | 'square' | 'states' = 'card', v?: number) =>
   `/api/og/${encodeURIComponent(slug)}?format=${format}${v !== undefined ? `&v=${v}` : ''}`;
 
 /** Display label for an option; image-only options have no text. */
@@ -129,3 +129,20 @@ export const isImageOnly = (o: PollOption) => !!o.imageUrl && !o.text?.trim();
 /** Image & This-or-That polls, or any poll whose options are all pictures, render as an image grid. */
 export const isVisualPoll = (poll: Pick<Poll, 'type' | 'options'>) =>
   poll.type === 'image' || poll.type === 'versus' || (poll.options.length > 0 && poll.options.every(isImageOnly));
+
+/** One colour per option (by index): used for vote badges, split bars and results by state. */
+export const OPTION_COLORS = [
+  '#FF9933', '#22C55E', '#3B82F6', '#E879F9', '#FACC15', '#14B8A6',
+  '#F87171', '#A78BFA', '#FB923C', '#4ADE80', '#60A5FA', '#F472B6',
+];
+export const optionColor = (index: number) => OPTION_COLORS[index % OPTION_COLORS.length];
+
+/** "just now", "5m", "3h", "2d", or a date. */
+export function timeAgo(ms: number, now = Date.now()): string {
+  const s = Math.max(0, Math.round((now - ms) / 1000));
+  if (s < 45) return 'just now';
+  if (s < 3600) return `${Math.round(s / 60)}m`;
+  if (s < 86400) return `${Math.round(s / 3600)}h`;
+  if (s < 7 * 86400) return `${Math.round(s / 86400)}d`;
+  return new Date(ms).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
+}

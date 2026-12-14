@@ -2,16 +2,19 @@
 //   /api/og/<slug>?format=card    1200×630  (link previews: WhatsApp, X, Facebook, LinkedIn, Telegram…)
 //   /api/og/<slug>?format=square  1080×1080 (Instagram / Facebook feed)
 //   /api/og/<slug>?format=story   1080×1920 (Instagram & WhatsApp Status, Snapchat)
+//   /api/og/<slug>?format=states  1080×1350 (how each state voted; Instagram / WhatsApp feed)
 import { ImageResponse } from 'next/og';
 import type { NextRequest } from 'next/server';
-import { fetchPollByUrl } from '../../../lib/firestoreRest';
-import { formatPercent, isClosed, isImageOnly, isVisualPoll, leadingOptions, percent, SITE_URL, totalVotes, compactNumber } from '../../../lib/pollUtils';
+import { fetchGeoStats, fetchPollByUrl } from '../../../lib/firestoreRest';
+import { formatPercent, isClosed, isImageOnly, isVisualPoll, leadingOptions, percent, SITE_URL, totalVotes, compactNumber, optionColor, optionLabel } from '../../../lib/pollUtils';
+import { biggestSplit, leaderIndex, summarizeGeo, type GeoStats, type PlaceResult } from '../../../lib/geo';
 import { POLL_TYPE_LABELS, type Poll } from '../../../types/poll';
 
 export const config = { runtime: 'edge' };
 
-type Format = 'card' | 'square' | 'story';
+type Format = 'card' | 'square' | 'story' | 'states';
 const SIZES: Record<Format, { width: number; height: number }> = {
+  states: { width: 1080, height: 1350 },
   card: { width: 1200, height: 630 },
   square: { width: 1080, height: 1080 },
   story: { width: 1080, height: 1920 },
@@ -309,6 +312,70 @@ function renderTall(poll: Poll, show: boolean, closed: boolean, format: 'square'
   );
 }
 
+/** "How each state voted": a split bar per state (or country), plus the most striking contrast. */
+function renderStates(poll: Poll, stats: GeoStats, closed: boolean) {
+  const summary = summarizeGeo(stats, poll.options.length);
+  const byCountry = summary.states.length < 2 && summary.countries.length >= 2;
+  const places: PlaceResult[] = (byCountry ? summary.countries : summary.states).slice(0, 8);
+  const split = biggestSplit(poll, places);
+  const legend = poll.options.slice(0, 6);
+  return (
+    <Shell poll={poll} padding={64}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+        <Brand accent={poll.accent} scale={1.1} />
+        <div style={{ display: 'flex', fontSize: 24, color: poll.accent, fontWeight: 800, textTransform: 'uppercase', letterSpacing: 2 }}>
+          {byCountry ? 'By country' : 'State by state'}
+        </div>
+      </div>
+      <div style={{ display: 'flex', fontSize: titleSize(poll.title, 54), fontWeight: 800, lineHeight: 1.12, marginTop: 36 }}>{clampText(poll.title, 110)}</div>
+      {split && <div style={{ display: 'flex', fontSize: 28, color: '#E6EAF2', marginTop: 20, lineHeight: 1.3 }}>{clampText(split, 150)}</div>}
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 24, marginTop: 28 }}>
+        {legend.map((o, i) => (
+          <div key={o.id} style={{ display: 'flex', alignItems: 'center', gap: 10, fontSize: 24, color: '#C8D0E0' }}>
+            <div style={{ display: 'flex', width: 18, height: 18, borderRadius: 99, background: optionColor(i) }} />
+            {clampText(optionLabel(o, i), 24)}
+          </div>
+        ))}
+      </div>
+      <div style={{ display: 'flex', flexDirection: 'column', flex: 1, justifyContent: 'center', gap: 22, marginTop: 20, marginBottom: 20 }}>
+        {places.length === 0 ? (
+          <div style={{ display: 'flex', fontSize: 34, color: '#9AA4B8' }}>Vote and see how your state compares 🗺️</div>
+        ) : (
+          places.map((p) => {
+            const votes = p.counts.reduce((a, b) => a + b, 0);
+            const lead = leaderIndex(p.counts);
+            return (
+              <div key={p.key} style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 28 }}>
+                  <div style={{ display: 'flex', fontWeight: 800 }}>{clampText(p.name, 28)}</div>
+                  {lead >= 0 && (
+                    <div style={{ display: 'flex', color: optionColor(lead), fontWeight: 800 }}>
+                      {clampText(optionLabel(poll.options[lead], lead), 20)} {formatPercent(p.counts[lead], votes)}
+                    </div>
+                  )}
+                </div>
+                <div style={{ display: 'flex', height: 18, borderRadius: 9, overflow: 'hidden', background: 'rgba(255,255,255,0.08)' }}>
+                  {poll.options.map((o, i) =>
+                    p.counts[i] > 0 ? <div key={o.id} style={{ display: 'flex', width: `${(p.counts[i] / Math.max(1, votes)) * 100}%`, background: optionColor(i) }} /> : null,
+                  )}
+                </div>
+              </div>
+            );
+          })
+        )}
+      </div>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+        <div style={{ display: 'flex', fontSize: 26, color: '#C8D0E0' }}>
+          {host}/{poll.url} · {compactNumber(poll.totalVoters)} {poll.totalVoters === 1 ? 'vote' : 'votes'}
+        </div>
+        <div style={{ display: 'flex', padding: '14px 30px', borderRadius: 999, background: poll.accent, color: '#111', fontSize: 28, fontWeight: 800 }}>
+          {closed ? 'See results →' : 'Add your state →'}
+        </div>
+      </div>
+    </Shell>
+  );
+}
+
 function fallback(format: Format) {
   const s = format === 'card' ? 1 : 1.4;
   return (
@@ -322,7 +389,7 @@ function fallback(format: Format) {
 export default async function handler(req: NextRequest) {
   const { searchParams, pathname } = new URL(req.url);
   const slug = decodeURIComponent(pathname.split('/').pop() || '');
-  const format: Format = (['card', 'square', 'story'] as const).includes(searchParams.get('format') as Format)
+  const format: Format = (['card', 'square', 'story', 'states'] as const).includes(searchParams.get('format') as Format)
     ? (searchParams.get('format') as Format)
     : 'card';
 
@@ -346,7 +413,21 @@ export default async function handler(req: NextRequest) {
 
   const closed = isClosed(poll);
   const show = poll.resultsVisibility === 'always' || closed;
-  const element = format === 'card' ? renderCard(poll, show, closed) : renderTall(poll, show, closed, format);
+  let element: React.ReactElement;
+  if (format === 'states' && show) {
+    let stats: GeoStats = {};
+    try {
+      stats = await fetchGeoStats(poll.id);
+    } catch (e) {
+      console.error('OG image: failed to load results by place', slug, e);
+    }
+    element = renderStates(poll, stats, closed);
+  } else if (format === 'card') {
+    element = renderCard(poll, show, closed);
+  } else {
+    // Hidden results never get a by-state image: fall back to the square post.
+    element = renderTall(poll, show, closed, format === 'states' ? 'square' : format);
+  }
 
   return new ImageResponse(element, {
     ...size,

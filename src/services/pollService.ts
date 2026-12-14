@@ -1,5 +1,6 @@
 // src/services/pollService.ts
-import { firestore, storage } from '../lib/firebase';
+import { firestore, storage, USE_EMULATOR } from '../lib/firebase';
+import { UNKNOWN_GEO, isValidGeoKey, type GeoBucket } from '../lib/geo';
 import {
   collection,
   addDoc,
@@ -13,6 +14,8 @@ import {
   runTransaction,
   arrayUnion,
   limit,
+  serverTimestamp,
+  getDoc,
 } from 'firebase/firestore';
 import { ref as storageRef, deleteObject } from 'firebase/storage';
 import type { NewPoll, Poll } from '../types/poll';
@@ -114,14 +117,42 @@ export const hasUserVoted = (poll: Poll, uid: string | null) => {
 };
 
 /**
+ * The voter's approximate location key ("IN-MH", "US", "XX"), looked up once per browser session.
+ * On the local emulators, `localStorage['iv-dev-geo']` overrides it so state results can be tested.
+ */
+export const getGeoKey = async (): Promise<string> => {
+  if (typeof window === 'undefined') return UNKNOWN_GEO;
+  if (USE_EMULATOR) {
+    const dev = localStorage.getItem('iv-dev-geo');
+    if (dev && isValidGeoKey(dev)) return dev;
+  }
+  const cached = sessionStorage.getItem('iv-geo');
+  if (cached && isValidGeoKey(cached)) return cached;
+  try {
+    const res = await fetch('/api/geo', { cache: 'no-store' });
+    const { key } = await res.json();
+    const k = typeof key === 'string' && isValidGeoKey(key) ? key : UNKNOWN_GEO;
+    sessionStorage.setItem('iv-geo', k);
+    return k;
+  } catch {
+    return UNKNOWN_GEO;
+  }
+};
+
+/**
  * Atomically records a vote. Runs in a Firestore transaction so concurrent votes are never lost.
+ * Alongside the poll it updates the results-by-place tally and, for signed-in voters, writes their
+ * private ballot (which is what lets their comments show which side they voted for).
  */
 export const castVote = async (pollId: string, optionIds: string[], uid: string | null) => {
   const pollRef = doc(firestore, 'polls', pollId);
+  const geoRef = doc(firestore, 'polls', pollId, 'stats', 'geo');
+  const geo = await getGeoKey();
   await runTransaction(firestore, async (tx) => {
     const snap = await tx.get(pollRef);
     if (!snap.exists()) throw new Error('This poll no longer exists.');
     const poll = normalizePoll(snap.id, snap.data());
+    const geoSnap = await tx.get(geoRef);
 
     if (isClosed(poll)) throw new Error('Voting has ended for this poll.');
     if (poll.requireSignIn && !uid) throw new Error('Please sign in to vote on this poll.');
@@ -132,14 +163,41 @@ export const castVote = async (pollId: string, optionIds: string[], uid: string 
     const max = poll.type === 'multiple' ? poll.maxChoices : 1;
     if (unique.length > max) throw new Error(`You can choose at most ${max} option${max > 1 ? 's' : ''}.`);
 
+    const chosen = poll.options.map((o, i) => (unique.includes(o.id) ? i : -1)).filter((i) => i >= 0);
     const options = poll.options.map((o) => (unique.includes(o.id) ? { ...o, votes: o.votes + 1 } : o));
     tx.update(pollRef, {
       options,
       totalVoters: poll.totalVoters + 1,
       ...(uid ? { voters: arrayUnion(uid) } : {}),
     });
+
+    const old: GeoBucket | undefined = geoSnap.exists() ? geoSnap.data()[geo] : undefined;
+    const bucket: GeoBucket = {
+      t: (old?.t || 0) + 1,
+      c: poll.options.map((_, i) => (old?.c?.[i] || 0) + (chosen.includes(i) ? 1 : 0)),
+    };
+    // `last` names the bucket this vote changed (the security rules need it to validate the update).
+    tx.set(geoRef, { [geo]: bucket, last: geo }, { merge: true });
+
+    if (uid) {
+      tx.set(doc(firestore, 'polls', pollId, 'votes', uid), { choices: chosen, geo, createdAt: serverTimestamp() });
+    }
   });
 
   const record: LocalVote = { optionIds, uid, at: Date.now() };
   localStorage.setItem(localKey(pollId), JSON.stringify(record));
 };
+
+/** The signed-in user's own ballot (option indexes), or null if they have none. */
+export const getMyBallot = async (pollId: string, uid: string): Promise<number[] | null> => {
+  const snap = await getDoc(doc(firestore, 'polls', pollId, 'votes', uid));
+  return snap.exists() ? (snap.data().choices as number[]) : null;
+};
+
+/** Live results by place. */
+export const subscribeGeo = (pollId: string, cb: (stats: Record<string, GeoBucket>) => void) =>
+  onSnapshot(
+    doc(firestore, 'polls', pollId, 'stats', 'geo'),
+    (snap) => cb((snap.exists() ? snap.data() : {}) as Record<string, GeoBucket>),
+    () => cb({}),
+  );

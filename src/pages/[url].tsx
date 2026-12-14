@@ -7,8 +7,12 @@ import IosShareIcon from '@mui/icons-material/IosShare';
 import LockIcon from '@mui/icons-material/LockOutlined';
 import BarChartIcon from '@mui/icons-material/BarChart';
 import { useAuth } from '../services/authService';
-import { subscribePoll } from '../services/pollService';
-import { fetchPollByUrl, fetchPollsByCategory } from '../lib/firestoreRest';
+import { hasUserVoted, subscribeGeo, subscribePoll } from '../services/pollService';
+import { fetchComments, fetchGeoStats, fetchPollByUrl, fetchPollsByCategory } from '../lib/firestoreRest';
+import { normalizeComment, type PollComment } from '../services/commentService';
+import { biggestSplit, summarizeGeo, type GeoStats } from '../lib/geo';
+import PollDiscussion from '../components/PollDiscussion';
+import PlaceResults from '../components/PlaceResults';
 import PollCard from '../components/PollCard';
 import { useSnackbar } from '@/context/SnackbarContext';
 import PollVoting from '../components/PollVoting';
@@ -17,11 +21,13 @@ import Countdown from '../components/Countdown';
 import Confetti from '../components/Confetti';
 import type { Poll, PollOption } from '../types/poll';
 import { POLL_TYPE_LABELS, categorySlug } from '../types/poll';
-import { formatPercent, isClosed, ogImageUrl, optionLabel, SITE_NAME, SITE_URL, totalVotes } from '../lib/pollUtils';
+import { canSeeResults, formatPercent, isClosed, ogImageUrl, optionLabel, SITE_NAME, SITE_URL, totalVotes } from '../lib/pollUtils';
 
 interface PollPageProps {
   poll: Poll;
   related: Poll[];
+  geo: GeoStats;
+  comments: PollComment[];
 }
 
 /** One-sentence, server-rendered summary of the results (great for search snippets). */
@@ -36,34 +42,53 @@ const resultsSummary = (poll: Poll) => {
   return `${closed ? 'Final result' : 'Live result'}: "${optionLabel(lead, poll.options.indexOf(lead))}" ${closed ? 'won' : 'leads'} with ${formatPercent(lead.votes, total)} of the vote from ${poll.totalVoters.toLocaleString('en-IN')} ${poll.totalVoters === 1 ? 'voter' : 'voters'}. Options: ${options}.`;
 };
 
-const PollPage: React.FC<PollPageProps> = ({ poll: initialPoll, related }) => {
+const PollPage: React.FC<PollPageProps> = ({ poll: initialPoll, related, geo: initialGeo, comments }) => {
   const { user, googleSignIn } = useAuth();
   const { showMessage } = useSnackbar();
   const [poll, setPoll] = useState<Poll>(initialPoll);
-  const [shareOpen, setShareOpen] = useState(false);
+  const [geo, setGeo] = useState<GeoStats>(initialGeo);
+  const [share, setShare] = useState<{ format?: 'states'; message?: string } | null>(null);
   const [votedFor, setVotedFor] = useState<string[] | undefined>();
   const [confetti, setConfetti] = useState(0);
+  const [voted, setVoted] = useState(false);
+  const [voteVersion, setVoteVersion] = useState(0);
 
-  // Real-time results.
+  // Real-time results, overall and by place.
   useEffect(() => {
     setPoll(initialPoll);
     return subscribePoll(initialPoll.id, setPoll);
   }, [initialPoll]);
+  useEffect(() => {
+    setGeo(initialGeo);
+    return subscribeGeo(initialPoll.id, setGeo);
+  }, [initialPoll.id, initialGeo]);
+  useEffect(() => {
+    setVoted(hasUserVoted(poll, user?.uid ?? null));
+  }, [poll, user]);
 
   const handleVoted = (options: PollOption[]) => {
+    setVoted(true);
+    setVoteVersion((v) => v + 1);
     setConfetti(Date.now());
     showMessage('Your vote is in! 🎉', 'success');
     setVotedFor(options.map((o) => optionLabel(o, poll.options.findIndex((x) => x.id === o.id))));
-    setTimeout(() => setShareOpen(true), 1100);
+    setTimeout(() => setShare({}), 1100);
   };
 
   const pageUrl = `${SITE_URL}/${poll.url}`;
-  const ogImage = `${SITE_URL}${ogImageUrl(poll.url, 'card', poll.totalVoters)}`;
+  // JPEG version of the share card for link previews (small enough for WhatsApp).
+  const ogImage = `${SITE_URL}${ogImageUrl(poll.url, 'card', poll.totalVoters).replace('/api/og/', '/api/og-jpg/')}`;
   const summary = resultsSummary(poll);
   const description = `${poll.description ? `${poll.description.slice(0, 120).trim()} – ` : ''}${summary}`.slice(0, 300);
   const resultsPublic = poll.resultsVisibility === 'always' || isClosed(poll);
   const isCreator = !!user && user.uid === poll.creatorUid;
   const votes = totalVotes(poll);
+  // Same rule as the results bars: sides and places are shown once this viewer may see results.
+  const showSides = canSeeResults(poll, voted, isCreator) && (resultsPublic || voted || isCreator);
+  const places = summarizeGeo(geo, poll.options.length);
+  const hasPlaces = places.states.length > 0 || places.countries.length > 1;
+  const placeSplit = resultsPublic ? biggestSplit(poll, places.states.length >= 2 ? places.states : places.countries) : null;
+  const topComments = [...comments].sort((a, b) => b.likes - a.likes).slice(0, 10);
 
   const breadcrumbs = {
     '@context': 'https://schema.org',
@@ -99,6 +124,18 @@ const PollPage: React.FC<PollPageProps> = ({ poll: initialPoll, related }) => {
         interactionType: { '@type': 'VoteAction' },
         userInteractionCount: votes,
       },
+      ...(comments.length
+        ? {
+            commentCount: comments.length,
+            comment: topComments.map((c) => ({
+              '@type': 'Comment',
+              text: c.text,
+              dateCreated: new Date(c.createdAt).toISOString(),
+              author: { '@type': 'Person', name: c.name },
+              upvoteCount: c.likes,
+            })),
+          }
+        : {}),
     },
   };
 
@@ -108,19 +145,20 @@ const PollPage: React.FC<PollPageProps> = ({ poll: initialPoll, related }) => {
         <title>{`${poll.title} – Vote & See Live Results | ${SITE_NAME}`}</title>
         <meta name="description" content={description} />
         <link rel="canonical" href={pageUrl} />
-        <meta property="og:title" content={poll.title} />
-        <meta property="og:description" content={description} />
-        <meta property="og:image" content={ogImage} />
-        <meta property="og:image:width" content="1200" />
-        <meta property="og:image:height" content="630" />
-        <meta property="og:image:alt" content={`Live results: ${poll.title}`} />
-        <meta property="og:url" content={pageUrl} />
-        <meta property="og:type" content="article" />
-        <meta property="og:site_name" content={SITE_NAME} />
-        <meta name="twitter:card" content="summary_large_image" />
-        <meta name="twitter:title" content={poll.title} />
-        <meta name="twitter:description" content={description} />
-        <meta name="twitter:image" content={ogImage} />
+        <meta key="og:title" property="og:title" content={poll.title} />
+        <meta key="og:description" property="og:description" content={description} />
+        <meta key="og:image" property="og:image" content={ogImage} />
+        <meta key="og:image:type" property="og:image:type" content="image/jpeg" />
+        <meta key="og:image:width" property="og:image:width" content="1200" />
+        <meta key="og:image:height" property="og:image:height" content="630" />
+        <meta key="og:image:alt" property="og:image:alt" content={`Live results: ${poll.title}`} />
+        <meta key="og:url" property="og:url" content={pageUrl} />
+        <meta key="og:type" property="og:type" content="article" />
+        <meta key="og:site_name" property="og:site_name" content={SITE_NAME} />
+        <meta key="twitter:card" name="twitter:card" content="summary_large_image" />
+        <meta key="twitter:title" name="twitter:title" content={poll.title} />
+        <meta key="twitter:description" name="twitter:description" content={description} />
+        <meta key="twitter:image" name="twitter:image" content={ogImage} />
         {poll.tags.length > 0 && <meta name="keywords" content={poll.tags.join(', ')} />}
         {poll.createdAt > 0 && <meta property="article:published_time" content={new Date(poll.createdAt).toISOString()} />}
         <meta property="article:section" content={poll.category} />
@@ -175,6 +213,7 @@ const PollPage: React.FC<PollPageProps> = ({ poll: initialPoll, related }) => {
 
             <Typography variant="body2" color="text.secondary" mt={2}>
               {summary}
+              {placeSplit ? ` ${placeSplit}` : ''}
             </Typography>
 
             <Box mt={3}>
@@ -210,12 +249,27 @@ const PollPage: React.FC<PollPageProps> = ({ poll: initialPoll, related }) => {
                   Manage
                 </Button>
               )}
-              <Button variant="contained" startIcon={<IosShareIcon />} onClick={() => setShareOpen(true)}>
+              <Button variant="contained" startIcon={<IosShareIcon />} onClick={() => setShare({})}>
                 Share poll
               </Button>
             </Box>
           </Box>
         </Paper>
+
+        {showSides && (
+          <PlaceResults
+            poll={poll}
+            stats={geo}
+            onShare={() =>
+              setShare({
+                format: 'states',
+                message: `${biggestSplit(poll, places.states.length >= 2 ? places.states : places.countries) || 'See how each state voted'} — where does your state stand? 🗳️ "${poll.title}"`,
+              })
+            }
+          />
+        )}
+
+        <PollDiscussion poll={poll} user={user} showSides={showSides} initialComments={comments} onSignIn={googleSignIn} voteVersion={voteVersion} />
 
         {related.length > 0 && (
           <Box mt={6}>
@@ -240,7 +294,15 @@ const PollPage: React.FC<PollPageProps> = ({ poll: initialPoll, related }) => {
         </Box>
       </Container>
 
-      <ShareDialog open={shareOpen} onClose={() => setShareOpen(false)} poll={poll} votedFor={votedFor} />
+      <ShareDialog
+        open={!!share}
+        onClose={() => setShare(null)}
+        poll={poll}
+        votedFor={votedFor}
+        hasPlaces={hasPlaces && showSides}
+        initialFormat={share?.format}
+        initialMessage={share?.message}
+      />
     </>
   );
 };
@@ -263,7 +325,14 @@ export const getStaticProps: GetStaticProps<PollPageProps> = async ({ params }) 
     } catch {
       /* related polls are optional */
     }
-    return { props: { poll, related }, revalidate: 30 };
+    // Results by place and the latest comments are optional extras: the page still renders without them.
+    const [geo, comments] = await Promise.all([
+      fetchGeoStats(poll.id).catch(() => ({}) as GeoStats),
+      fetchComments(poll.id, 50)
+        .then((rows) => rows.map((r) => normalizeComment(r.id, r)))
+        .catch(() => [] as PollComment[]),
+    ]);
+    return { props: { poll, related, geo, comments }, revalidate: 30 };
   } catch (e) {
     console.error('Failed to load poll', url, e);
     return { notFound: true, revalidate: 10 };

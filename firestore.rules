@@ -18,10 +18,73 @@ service cloud.firestore {
       return (dv in [0, 1] && after.text == before.text && after.get('imageUrl', '') == before.get('imageUrl', '')) ? dv : -100;
     }
     // A vote adds between 1 and maxChoices votes in total, and never tampers with any option.
-    function validVote(o, n, max) {
+    // A signed-in vote must also write the voter's private ballot (polls/{id}/votes/{uid}),
+    // listing exactly as many options as gained a vote (the ballot rule checks which ones).
+    function validVote(o, n, max, pollId) {
       let total = delta(o, n, 0) + delta(o, n, 1) + delta(o, n, 2) + delta(o, n, 3) + delta(o, n, 4) + delta(o, n, 5)
         + delta(o, n, 6) + delta(o, n, 7) + delta(o, n, 8) + delta(o, n, 9) + delta(o, n, 10) + delta(o, n, 11);
-      return total >= 1 && total <= max;
+      return total >= 1 && total <= max
+        && (!signedIn() || getAfter(/databases/$(database)/documents/polls/$(pollId)/votes/$(request.auth.uid)).data.choices.size() == total);
+    }
+
+    // ---- ballots: option k of the ballot must be an option that gained exactly one vote in this write ----
+    function chosenOk(ch, k, b, a) {
+      return ch.size() <= k
+        || (ch[k] is int && ch[k] >= 0 && ch[k] < a.size() && a[ch[k]].votes == b[ch[k]].get('votes', 0) + 1);
+    }
+    function ballotOk(pollId, uid) {
+      let before = get(/databases/$(database)/documents/polls/$(pollId)).data;
+      let after = getAfter(/databases/$(database)/documents/polls/$(pollId)).data;
+      let ch = request.resource.data.choices;
+      let b = before.options;
+      let a = after.options;
+      return request.resource.data.keys().hasOnly(['choices', 'geo', 'createdAt'])
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.get('geo', '') is string
+        && ch is list && ch.size() >= 1 && ch.size() <= 12 && ch.toSet().size() == ch.size()
+        && !(uid in before.get('voters', []))
+        && uid in after.voters
+        && chosenOk(ch, 0, b, a) && chosenOk(ch, 1, b, a) && chosenOk(ch, 2, b, a) && chosenOk(ch, 3, b, a)
+        && chosenOk(ch, 4, b, a) && chosenOk(ch, 5, b, a) && chosenOk(ch, 6, b, a) && chosenOk(ch, 7, b, a)
+        && chosenOk(ch, 8, b, a) && chosenOk(ch, 9, b, a) && chosenOk(ch, 10, b, a) && chosenOk(ch, 11, b, a);
+    }
+
+    // ---- results by place: one region bucket gains exactly the votes this write added to the poll ----
+    function geoDelta(oc, nc, i) {
+      return i >= nc.size() ? 0 : nc[i] - (i < oc.size() ? oc[i] : 0);
+    }
+    function pollDelta(b, a, i) {
+      return i >= a.size() ? 0 : a[i].votes - b[i].get('votes', 0);
+    }
+    function geoBucketOk(o, n, b, a) {
+      return n.keys().hasOnly(['t', 'c']) && n.t == o.t + 1 && n.c is list && n.c.size() == a.size()
+        && geoDelta(o.c, n.c, 0) == pollDelta(b, a, 0) && geoDelta(o.c, n.c, 1) == pollDelta(b, a, 1)
+        && geoDelta(o.c, n.c, 2) == pollDelta(b, a, 2) && geoDelta(o.c, n.c, 3) == pollDelta(b, a, 3)
+        && geoDelta(o.c, n.c, 4) == pollDelta(b, a, 4) && geoDelta(o.c, n.c, 5) == pollDelta(b, a, 5)
+        && geoDelta(o.c, n.c, 6) == pollDelta(b, a, 6) && geoDelta(o.c, n.c, 7) == pollDelta(b, a, 7)
+        && geoDelta(o.c, n.c, 8) == pollDelta(b, a, 8) && geoDelta(o.c, n.c, 9) == pollDelta(b, a, 9)
+        && geoDelta(o.c, n.c, 10) == pollDelta(b, a, 10) && geoDelta(o.c, n.c, 11) == pollDelta(b, a, 11);
+    }
+    // The write names its place in `last` (rules can't pull a key out of a set), and may change only that bucket.
+    function geoOk(pollId, oldGeo) {
+      let before = get(/databases/$(database)/documents/polls/$(pollId)).data;
+      let after = getAfter(/databases/$(database)/documents/polls/$(pollId)).data;
+      let keys = request.resource.data.diff(oldGeo).affectedKeys();
+      let k = request.resource.data.last;
+      return k is string
+        && k.matches('^[A-Z]{2}(-[A-Z0-9]{1,3})?$')
+        && keys.hasAny([k])
+        && keys.hasOnly([k, 'last'])
+        // only in the same write as a real vote on the poll
+        && after.totalVoters == before.get('totalVoters', after.totalVoters - 1) + 1
+        && geoBucketOk(oldGeo.get(k, {'t': 0, 'c': []}), request.resource.data[k], before.options, after.options);
+    }
+
+    function commentPath(pollId, commentId) {
+      return /databases/$(database)/documents/polls/$(pollId)/comments/$(commentId);
+    }
+    function likePath(pollId, commentId) {
+      return /databases/$(database)/documents/polls/$(pollId)/commentLikes/$(commentId + '_' + request.auth.uid);
     }
     function pollOpen() {
       return resource.data.get('closed', false) == false
@@ -58,7 +121,7 @@ service cloud.firestore {
         && request.resource.data.options.size() == resource.data.options.size()
         && resource.data.options.size() <= 12
         && pollOpen()
-        && validVote(resource.data.options, request.resource.data.options, resource.data.get('maxChoices', 1))
+        && validVote(resource.data.options, request.resource.data.options, resource.data.get('maxChoices', 1), pollId)
         && (resource.data.get('requireSignIn', false) == false || signedIn())
         && (
           // signed-in voters must add their own uid exactly once
@@ -72,6 +135,97 @@ service cloud.firestore {
         );
 
       allow delete: if isCreator();
+
+      // A signed-in voter's ballot: written once, with the vote, and private to the voter.
+      match /votes/{uid} {
+        allow read: if signedIn() && request.auth.uid == uid;
+        allow create: if signedIn() && request.auth.uid == uid && ballotOk(pollId, uid);
+      }
+
+      // Results by state / country. Public like the poll's own counts.
+      match /stats/{docId} {
+        allow read: if true;
+        allow create: if docId == 'geo' && geoOk(pollId, {});
+        allow update: if docId == 'geo' && geoOk(pollId, resource.data);
+      }
+
+      // Discussion. The vote badge (choices) is copied from the author's own ballot, so it can't be faked.
+      match /comments/{commentId} {
+        allow read: if true;
+        allow create: if signedIn()
+          && request.resource.data.keys().hasOnly(['uid', 'name', 'photo', 'text', 'choices', 'likes', 'createdAt'])
+          && request.resource.data.uid == request.auth.uid
+          && request.resource.data.text is string
+          && request.resource.data.text.trim().size() > 0
+          && request.resource.data.text.size() <= 500
+          // no links, to keep spam out
+          && !request.resource.data.text.matches('(?is).*(https?://|www[.]).*')
+          && request.resource.data.name is string && request.resource.data.name.size() <= 80
+          && request.resource.data.photo is string && request.resource.data.photo.size() <= 600
+          && request.resource.data.likes == 0
+          && request.resource.data.createdAt == request.time
+          && request.resource.data.choices == (
+            exists(/databases/$(database)/documents/polls/$(pollId)/votes/$(request.auth.uid))
+              ? get(/databases/$(database)/documents/polls/$(pollId)/votes/$(request.auth.uid)).data.choices
+              : [])
+          // one comment per 15 seconds per person (enforced by the rate doc below)
+          && getAfter(/databases/$(database)/documents/rate/$(request.auth.uid)).data.lastCommentAt == request.time;
+
+        // Likes: +1 together with creating your like, -1 together with removing it.
+        allow update: if signedIn()
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['likes'])
+          && (
+            (request.resource.data.likes == resource.data.likes + 1
+              && !exists(likePath(pollId, commentId)) && existsAfter(likePath(pollId, commentId)))
+            ||
+            (request.resource.data.likes == resource.data.likes - 1
+              && exists(likePath(pollId, commentId)) && !existsAfter(likePath(pollId, commentId)))
+          );
+
+        // Authors can delete their comments; poll creators can moderate their own poll.
+        allow delete: if signedIn()
+          && (resource.data.uid == request.auth.uid
+            || get(/databases/$(database)/documents/polls/$(pollId)).data.creatorUid == request.auth.uid);
+      }
+
+      match /commentLikes/{likeId} {
+        allow read: if signedIn() && resource.data.uid == request.auth.uid;
+        allow create: if signedIn()
+          && request.resource.data.keys().hasOnly(['uid', 'commentId'])
+          && request.resource.data.uid == request.auth.uid
+          && likeId == request.resource.data.commentId + '_' + request.auth.uid
+          && getAfter(commentPath(pollId, request.resource.data.commentId)).data.likes
+            == get(commentPath(pollId, request.resource.data.commentId)).data.likes + 1;
+        allow delete: if signedIn()
+          && resource.data.uid == request.auth.uid
+          && getAfter(commentPath(pollId, resource.data.commentId)).data.likes
+            == get(commentPath(pollId, resource.data.commentId)).data.likes - 1;
+      }
+    }
+
+    // Comment rate limit: lastCommentAt may only move forward, at most every 15 seconds.
+    match /rate/{uid} {
+      allow read: if signedIn() && request.auth.uid == uid;
+      allow create: if signedIn() && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['lastCommentAt'])
+        && request.resource.data.lastCommentAt == request.time;
+      allow update: if signedIn() && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['lastCommentAt'])
+        && request.resource.data.lastCommentAt == request.time
+        && resource.data.lastCommentAt < request.time - duration.value(15, 's');
+    }
+
+    // Reports of polls or comments, reviewed by the site owner in the Firebase console.
+    match /reports/{reportId} {
+      allow create: if signedIn()
+        && request.resource.data.keys().hasOnly(['uid', 'pollId', 'pollUrl', 'commentId', 'reason', 'note', 'createdAt'])
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.pollId is string && request.resource.data.pollId.size() <= 100
+        && request.resource.data.pollUrl is string && request.resource.data.pollUrl.size() <= 100
+        && request.resource.data.commentId is string && request.resource.data.commentId.size() <= 100
+        && request.resource.data.reason in ['spam', 'hate', 'harassment', 'misinformation', 'violence', 'other']
+        && request.resource.data.note is string && request.resource.data.note.size() <= 300
+        && request.resource.data.createdAt == request.time;
     }
   }
 }

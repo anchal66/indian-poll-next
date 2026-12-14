@@ -4,5 +4,6 @@ Disallow: /mypolls
 Disallow: /embed/
 Disallow: /api/
 Allow: /api/og/
+Allow: /api/og-jpg/
 
 Sitemap: https://www.indianvotes.com/sitemap.xml

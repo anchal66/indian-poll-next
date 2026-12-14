@@ -35,7 +35,7 @@ import type { Poll } from '../types/poll';
 import { ogImageUrl, pollUrl, SITE_NAME } from '../lib/pollUtils';
 import { useSnackbar } from '../context/SnackbarContext';
 
-type Format = 'card' | 'square' | 'story';
+type Format = 'card' | 'square' | 'story' | 'states';
 
 interface Props {
   open: boolean;
@@ -43,15 +43,21 @@ interface Props {
   poll: Poll;
   /** Optional option(s) the user just voted for, used to personalise the message. */
   votedFor?: string[];
+  /** Offer the "By state" image (only when there are results by place to show). */
+  hasPlaces?: boolean;
+  /** Open on this image format, with this message (e.g. from the "How each state voted" panel). */
+  initialFormat?: Format;
+  initialMessage?: string;
 }
 
 const FORMAT_INFO: Record<Format, { label: string; hint: string; ratio: string }> = {
   card: { label: 'Link card', hint: '1200×630 · X, Facebook, LinkedIn, WhatsApp previews', ratio: '1200 / 630' },
   square: { label: 'Square post', hint: '1080×1080 · Instagram & Facebook feed', ratio: '1 / 1' },
   story: { label: 'Story', hint: '1080×1920 · Instagram / WhatsApp Status / Snapchat', ratio: '9 / 16' },
+  states: { label: 'By state', hint: '1080×1350 · how each state voted, for Instagram & WhatsApp', ratio: '4 / 5' },
 };
 
-const ShareDialog: React.FC<Props> = ({ open, onClose, poll, votedFor }) => {
+const ShareDialog: React.FC<Props> = ({ open, onClose, poll, votedFor, hasPlaces, initialFormat, initialMessage }) => {
   const theme = useTheme();
   const fullScreen = useMediaQuery(theme.breakpoints.down('sm'));
   const { showMessage } = useSnackbar();
@@ -61,12 +67,17 @@ const ShareDialog: React.FC<Props> = ({ open, onClose, poll, votedFor }) => {
   const [qr, setQr] = useState('');
   const [origin, setOrigin] = useState('');
 
+  useEffect(() => {
+    if (open) setFormat(initialFormat || 'card');
+  }, [open, initialFormat]);
+
   const defaultMessage = useMemo(() => {
+    if (initialMessage) return initialMessage;
     if (votedFor && votedFor.length) {
       return `I just voted for "${votedFor.join(', ')}" on "${poll.title}" 🗳️ What's your pick?`;
     }
     return poll.sharingMessage || `🗳️ ${poll.title} — cast your vote on ${SITE_NAME}!`;
-  }, [poll.sharingMessage, poll.title, votedFor]);
+  }, [poll.sharingMessage, poll.title, votedFor, initialMessage]);
   const [message, setMessage] = useState(defaultMessage);
   useEffect(() => setMessage(defaultMessage), [defaultMessage]);
 
@@ -176,7 +187,7 @@ const ShareDialog: React.FC<Props> = ({ open, onClose, poll, votedFor }) => {
                 onChange={(_, v) => v && setFormat(v)}
                 sx={{ mb: 1.5, flexWrap: 'wrap' }}
               >
-                {(Object.keys(FORMAT_INFO) as Format[]).map((f) => (
+                {(Object.keys(FORMAT_INFO) as Format[]).filter((f) => f !== 'states' || hasPlaces).map((f) => (
                   <ToggleButton key={f} value={f} sx={{ textTransform: 'none', px: 1.5 }}>
                     {FORMAT_INFO[f].label}
                   </ToggleButton>
@@ -186,8 +197,8 @@ const ShareDialog: React.FC<Props> = ({ open, onClose, poll, votedFor }) => {
                 sx={{
                   position: 'relative',
                   aspectRatio: FORMAT_INFO[format].ratio,
-                  maxHeight: format === 'story' ? 420 : undefined,
-                  mx: format === 'story' ? 'auto' : 0,
+                  maxHeight: format === 'story' ? 420 : format === 'states' ? 460 : undefined,
+                  mx: format === 'story' || format === 'states' ? 'auto' : 0,
                   borderRadius: 3,
                   overflow: 'hidden',
                   bgcolor: 'rgba(255,255,255,0.04)',

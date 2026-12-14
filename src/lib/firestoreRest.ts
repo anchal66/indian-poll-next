@@ -2,6 +2,7 @@
 // Minimal Firestore REST reader that works in the Edge runtime (the Firebase JS SDK does not).
 import type { Poll } from '../types/poll';
 import { normalizePoll } from './pollUtils';
+import type { GeoStats } from './geo';
 
 const PROJECT_ID = process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID || 'indianvotes-app';
 const API_KEY = process.env.NEXT_PUBLIC_FIREBASE_API_KEY || 'AIzaSyAjhysVD413EFbswQQhYORkBPgIP3VGn0A';
@@ -85,4 +86,41 @@ export async function fetchPollsByCategory(category: string, limit = 200): Promi
   return rows
     .filter((r) => r.document)
     .map((r) => normalizePoll(r.document!.name.split('/').pop() as string, decodeFields(r.document!.fields || {})));
+}
+
+const DOCS = `${BASE}/projects/${PROJECT_ID}/databases/(default)/documents`;
+
+/** Results by place for a poll ({} when nobody with a known location has voted). */
+export async function fetchGeoStats(pollId: string): Promise<GeoStats> {
+  const res = await fetch(`${DOCS}/polls/${encodeURIComponent(pollId)}/stats/geo?key=${API_KEY}`, { cache: 'no-store' });
+  if (res.status === 404) return {};
+  if (!res.ok) throw new Error(`Firestore REST ${res.status}`);
+  const d: { fields?: Record<string, FsValue> } = await res.json();
+  return decodeFields(d.fields || {}) as GeoStats;
+}
+
+export interface RestComment {
+  id: string;
+  [k: string]: any;
+}
+
+/** The latest comments on a poll (raw fields; normalise with normalizeComment). */
+export async function fetchComments(pollId: string, limit = 50): Promise<RestComment[]> {
+  const res = await fetch(`${DOCS}/polls/${encodeURIComponent(pollId)}:runQuery?key=${API_KEY}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      structuredQuery: {
+        from: [{ collectionId: 'comments' }],
+        orderBy: [{ field: { fieldPath: 'createdAt' }, direction: 'DESCENDING' }],
+        limit,
+      },
+    }),
+    cache: 'no-store',
+  });
+  if (!res.ok) throw new Error(`Firestore REST ${res.status}`);
+  const rows: { document?: { name: string; fields: Record<string, FsValue> } }[] = await res.json();
+  return rows
+    .filter((r) => r.document)
+    .map((r) => ({ id: r.document!.name.split('/').pop() as string, ...decodeFields(r.document!.fields || {}) }));
 }
