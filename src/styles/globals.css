@@ -61,3 +61,10 @@ a {
     animation: none;
   }
 }
+
+/* Room for the phone bottom tab bar (MobileNav, 64px + safe area). */
+@media (max-width: 899.95px) {
+  .iv-has-mobile-nav {
+    padding-bottom: calc(64px + env(safe-area-inset-bottom));
+  }
+}

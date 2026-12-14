@@ -8,6 +8,7 @@ import Head from 'next/head';
 import { SITE_URL } from '../lib/pollUtils';
 import Header from '../components/Header';
 import Footer from '../components/Footer';
+import MobileNav from '../components/MobileNav';
 import { SnackbarProvider } from '../context/SnackbarContext';
 import '../styles/globals.css';
 
@@ -77,7 +78,7 @@ function MyApp({ Component, pageProps }: AppProps) {
     <ThemeProvider theme={theme}>
       <SnackbarProvider>
         <CssBaseline />
-        <div className={font.className} style={{ display: 'flex', flexDirection: 'column', minHeight: '100vh' }}>
+        <div className={`${font.className}${bare ? '' : ' iv-has-mobile-nav'}`} style={{ display: 'flex', flexDirection: 'column', minHeight: '100vh' }}>
           {!bare && <Header />}
           <main style={{ flex: 1 }}>
             <Head>
@@ -91,6 +92,7 @@ function MyApp({ Component, pageProps }: AppProps) {
             <Component {...pageProps} />
           </main>
           {!bare && <Footer />}
+          {!bare && <MobileNav />}
         </div>
       </SnackbarProvider>
     </ThemeProvider>

@@ -49,7 +49,7 @@ const Header: React.FC = () => {
             <Image src="/logo.png" alt="" width={40} height={40} style={{ objectFit: 'contain' }} priority />
             <Typography
               variant="h6"
-              sx={{ fontWeight: 800, display: { xs: 'none', sm: 'block' }, letterSpacing: '-0.02em' }}
+              sx={{ fontWeight: 800, letterSpacing: '-0.02em' }}
             >
               Indian<span style={{ color: '#FF9933' }}>Votes</span>
             </Typography>
@@ -66,12 +66,12 @@ const Header: React.FC = () => {
           >
             Explore
           </Button>
-          <Button component={Link} href="/create" variant="contained" color="primary" startIcon={<AddIcon />}>
+          <Button component={Link} href="/create" variant="contained" color="primary" startIcon={<AddIcon />} sx={{ display: { xs: 'none', md: 'inline-flex' } }}>
             Create poll
           </Button>
           {user ? (
             <>
-              <IconButton onClick={(e) => setAnchor(e.currentTarget)} aria-label="Account menu" sx={{ ml: 0.5 }}>
+              <IconButton onClick={(e) => setAnchor(e.currentTarget)} aria-label="Account menu" sx={{ ml: 0.5, display: { xs: 'none', md: 'inline-flex' } }}>
                 <Avatar src={user.photoURL || undefined} alt={user.displayName || 'You'} sx={{ width: 34, height: 34 }}>
                   {(user.displayName || user.email || '?')[0]}
                 </Avatar>
@@ -115,7 +115,7 @@ const Header: React.FC = () => {
               </Menu>
             </>
           ) : (
-            <Button color="inherit" onClick={googleSignIn}>
+            <Button color="inherit" onClick={googleSignIn} sx={{ display: { xs: 'none', md: 'inline-flex' } }}>
               Sign in
             </Button>
           )}

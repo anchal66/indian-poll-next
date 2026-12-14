@@ -28,7 +28,7 @@ import RedditIcon from '@mui/icons-material/Reddit';
 import EmailIcon from '@mui/icons-material/EmailOutlined';
 import LinkIcon from '@mui/icons-material/Link';
 import DownloadIcon from '@mui/icons-material/Download';
-import IosShareIcon from '@mui/icons-material/IosShare';
+import IosShareIcon from './ShareIcon';
 import InstagramIcon from '@mui/icons-material/Instagram';
 import QRCode from 'qrcode';
 import type { Poll } from '../types/poll';

@@ -3,7 +3,7 @@ import type { GetStaticPaths, GetStaticProps } from 'next';
 import Head from 'next/head';
 import Link from 'next/link';
 import { Avatar, Box, Breadcrumbs, Button, Chip, Container, Paper, Typography, alpha } from '@mui/material';
-import IosShareIcon from '@mui/icons-material/IosShare';
+import IosShareIcon from '../components/ShareIcon';
 import LockIcon from '@mui/icons-material/LockOutlined';
 import BarChartIcon from '@mui/icons-material/BarChart';
 import { useAuth } from '../services/authService';

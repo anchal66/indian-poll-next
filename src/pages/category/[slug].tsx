@@ -1,11 +1,14 @@
 // SEO landing page per category, e.g. /category/cricket
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import type { GetStaticPaths, GetStaticProps } from 'next';
 import Head from 'next/head';
 import Link from 'next/link';
 import { Box, Breadcrumbs, Button, Chip, Container, Typography } from '@mui/material';
 import AddIcon from '@mui/icons-material/Add';
-import PollCard from '../../components/PollCard';
+import FeedPost from '../../components/FeedPost';
+import { subscribePolls } from '../../services/pollService';
+import { useAuth } from '../../services/authService';
+import { useSnackbar } from '@/context/SnackbarContext';
 import { fetchPollsByCategory } from '../../lib/firestoreRest';
 import { compactNumber, SITE_NAME, SITE_URL } from '../../lib/pollUtils';
 import { CATEGORIES, CATEGORY_INTROS, categoryFromSlug, categorySlug, type Poll } from '../../types/poll';
@@ -15,7 +18,13 @@ interface Props {
   polls: Poll[];
 }
 
-const CategoryPage: React.FC<Props> = ({ category, polls }) => {
+const CategoryPage: React.FC<Props> = ({ category, polls: initialPolls }) => {
+  const { user, googleSignIn } = useAuth();
+  const { showMessage } = useSnackbar();
+  // Live vote counts; the order stays as served (most voted first).
+  const [live, setLive] = useState<Map<string, Poll>>(new Map());
+  useEffect(() => subscribePolls((all) => setLive(new Map(all.map((p) => [p.id, p])))), []);
+  const polls = initialPolls.map((p) => live.get(p.id) || p);
   const url = `${SITE_URL}/category/${categorySlug(category)}`;
   const intro = CATEGORY_INTROS[category] || `Vote in the latest ${category.toLowerCase()} polls and see live results from across India.`;
   const title = `${category} Polls India – Vote & See Live Results | ${SITE_NAME}`;
@@ -55,7 +64,7 @@ const CategoryPage: React.FC<Props> = ({ category, polls }) => {
         {polls[0] && <meta key="og:image" property="og:image" content={`${SITE_URL}/api/og/${polls[0].url}?format=card`} />}
         <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }} />
       </Head>
-      <Container maxWidth="lg" sx={{ py: { xs: 3, md: 6 } }}>
+      <Container maxWidth={false} sx={{ maxWidth: 680, py: { xs: 3, md: 6 } }}>
         <Breadcrumbs sx={{ mb: 2 }}>
           <Link href="/">Home</Link>
           <Typography color="text.primary">{category}</Typography>
@@ -70,9 +79,16 @@ const CategoryPage: React.FC<Props> = ({ category, polls }) => {
           {polls.length} polls · {compactNumber(votes)} votes
         </Typography>
 
-        <Box display="grid" gridTemplateColumns={{ xs: '1fr', sm: '1fr 1fr', md: '1fr 1fr 1fr' }} gap={2.5} mt={4}>
+        <Box display="flex" flexDirection="column" gap={{ xs: 1, sm: 2 }} mt={4} mx={{ xs: -2, sm: 0 }}>
           {polls.map((p) => (
-            <PollCard key={p.id} poll={p} />
+            <FeedPost
+              key={p.id}
+              poll={p}
+              user={user}
+              onRequireSignIn={googleSignIn}
+              onVoted={() => showMessage('Your vote is in! 🎉', 'success')}
+              onError={(m) => showMessage(m, 'error')}
+            />
           ))}
         </Box>
         {polls.length === 0 && (

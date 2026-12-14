@@ -25,7 +25,7 @@ export const SnackbarProvider: React.FC<{ children: ReactNode }> = ({ children }
   return (
     <SnackbarContext.Provider value={{ showMessage }}>
       {children}
-      <Snackbar open={snackbarOpen} autoHideDuration={6000} onClose={handleClose}>
+      <Snackbar open={snackbarOpen} autoHideDuration={6000} onClose={handleClose} sx={{ bottom: { xs: "calc(76px + env(safe-area-inset-bottom))", md: 24 } }}>
         <Alert onClose={handleClose} severity={snackbarSeverity} sx={{ width: '100%' }}>
           {snackbarMessage}
         </Alert>

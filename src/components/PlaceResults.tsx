@@ -2,7 +2,7 @@
 import React, { useMemo, useState } from 'react';
 import { Box, Button, Paper, Tab, Tabs, Tooltip, Typography, alpha } from '@mui/material';
 import PlaceIcon from '@mui/icons-material/PlaceOutlined';
-import IosShareIcon from '@mui/icons-material/IosShare';
+import IosShareIcon from './ShareIcon';
 import type { Poll } from '../types/poll';
 import { formatPercent, optionColor, optionLabel } from '../lib/pollUtils';
 import { MIN_PLACE_VOTERS, biggestSplit, leaderIndex, summarizeGeo, type GeoStats, type PlaceResult } from '../lib/geo';

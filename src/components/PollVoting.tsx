@@ -10,6 +10,7 @@ import EmojiEventsIcon from '@mui/icons-material/EmojiEvents';
 import LockIcon from '@mui/icons-material/LockOutlined';
 import VisibilityOffIcon from '@mui/icons-material/VisibilityOffOutlined';
 import type { Poll, PollOption } from '../types/poll';
+import VoteConfirm, { skipVoteConfirm } from './VoteConfirm';
 import { castVote, getLocalVote, hasUserVoted } from '../services/pollService';
 import { canSeeResults, formatPercent, isClosed, isImageOnly, isVisualPoll, leadingOptions, optionLabel, percent, totalVotes } from '../lib/pollUtils';
 
@@ -23,15 +24,19 @@ interface Props {
   dense?: boolean;
   /** Preview mode (poll creator): selection works but nothing is saved. */
   preview?: boolean;
+  /** Feed mode: single-answer polls are voted on with one tap (no Submit button). */
+  quickVote?: boolean;
 }
 
-const PollVoting: React.FC<Props> = ({ poll, uid, isCreator = false, onRequireSignIn, onVoted, onError, dense, preview }) => {
+const PollVoting: React.FC<Props> = ({ poll, uid, isCreator = false, onRequireSignIn, onVoted, onError, dense, preview, quickVote }) => {
   const [selected, setSelected] = useState<string[]>([]);
   const [submitting, setSubmitting] = useState(false);
   const [voted, setVoted] = useState(false);
   const [myVotes, setMyVotes] = useState<string[]>([]);
   const [showCounts, setShowCounts] = useState(false);
   const [peek, setPeek] = useState(false);
+  /** One-tap vote waiting for confirmation. */
+  const [confirmId, setConfirmId] = useState<string | null>(null);
 
   useEffect(() => {
     if (preview) return;
@@ -47,6 +52,7 @@ const PollVoting: React.FC<Props> = ({ poll, uid, isCreator = false, onRequireSi
   const leaders = useMemo(() => leadingOptions(poll), [poll]);
   const multi = poll.type === 'multiple';
   const max = multi ? poll.maxChoices : 1;
+  const tapToVote = !!quickVote && !multi && !preview;
 
   const toggle = (id: string) => {
     if (!canVote) return;
@@ -55,6 +61,16 @@ const PollVoting: React.FC<Props> = ({ poll, uid, isCreator = false, onRequireSi
       return;
     }
     setPeek(false);
+    if (tapToVote) {
+      if (submitting) return;
+      if (skipVoteConfirm()) {
+        submit([id]);
+      } else {
+        setSelected([id]);
+        setConfirmId(id);
+      }
+      return;
+    }
     if (!multi) {
       setSelected([id]);
       return;
@@ -64,7 +80,7 @@ const PollVoting: React.FC<Props> = ({ poll, uid, isCreator = false, onRequireSi
     );
   };
 
-  const submit = async () => {
+  const submit = async (ids: string[] = selected) => {
     if (preview) {
       onError?.('This is a preview — publish the poll to start collecting votes.');
       return;
@@ -75,14 +91,16 @@ const PollVoting: React.FC<Props> = ({ poll, uid, isCreator = false, onRequireSi
     }
     setSubmitting(true);
     try {
-      await castVote(poll.id, selected, uid);
+      if (tapToVote) setSelected(ids);
+      await castVote(poll.id, ids, uid);
       setVoted(true);
-      setMyVotes(selected);
-      onVoted?.(poll.options.filter((o) => selected.includes(o.id)));
+      setMyVotes(ids);
+      onVoted?.(poll.options.filter((o) => ids.includes(o.id)));
       setSelected([]);
     } catch (e: any) {
       const msg = e?.message || String(e);
       if (/already voted/i.test(msg)) setVoted(true);
+      if (tapToVote) setSelected([]);
       onError?.(msg);
     } finally {
       setSubmitting(false);
@@ -334,8 +352,21 @@ const PollVoting: React.FC<Props> = ({ poll, uid, isCreator = false, onRequireSi
     );
   }
 
+  const cancelConfirm = () => {
+    setConfirmId(null);
+    setSelected([]);
+  };
+  const confirmVote = () => {
+    const id = confirmId;
+    setConfirmId(null);
+    if (id) submit([id]);
+  };
+
   return (
     <Box>
+      {tapToVote && (
+        <VoteConfirm poll={poll} option={poll.options.find((o) => o.id === confirmId) || null} onCancel={cancelConfirm} onConfirm={confirmVote} />
+      )}
       {multi && canVote && (
         <Typography variant="body2" color="text.secondary" mb={1.5}>
           Choose up to {max} option{max > 1 ? 's' : ''} · {selected.length}/{max} selected
@@ -375,11 +406,19 @@ const PollVoting: React.FC<Props> = ({ poll, uid, isCreator = false, onRequireSi
           )}
         </Box>
 
-        {canVote ? (
+        {canVote && tapToVote && !(poll.requireSignIn && !uid) ? (
+          submitting ? (
+            <CircularProgress size={22} />
+          ) : (
+            <Typography variant="body2" color="text.secondary">
+              Tap an option to vote
+            </Typography>
+          )
+        ) : canVote ? (
           <Button
             variant="contained"
             size="large"
-            onClick={submit}
+            onClick={() => submit()}
             disabled={submitting || (!(poll.requireSignIn && !uid) && selected.length === 0)}
             startIcon={poll.requireSignIn && !uid ? <LockIcon /> : undefined}
             sx={{ minWidth: 160 }}

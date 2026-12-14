@@ -13,6 +13,7 @@ import {
   writeBatch,
   addDoc,
   deleteDoc,
+  getCountFromServer,
 } from 'firebase/firestore';
 import type { User } from 'firebase/auth';
 import { firestore } from '../lib/firebase';
@@ -89,6 +90,16 @@ export function subscribeComments(pollId: string, uid: string | null, cb: (comme
     );
   }
   return () => unsubs.forEach((u) => u());
+}
+
+/** A post's comment preview for the feed: the newest approved comments and how many there are in all. */
+export async function fetchCommentPreview(pollId: string, n = 2): Promise<{ comments: PollComment[]; count: number }> {
+  const approved = query(commentsCol(pollId), where('mod', '==', 'ok'));
+  const [snap, count] = await Promise.all([
+    getDocs(query(approved, orderBy('createdAt', 'desc'), limit(n))),
+    getCountFromServer(approved),
+  ]);
+  return { comments: snap.docs.map((d) => normalizeComment(d.id, d.data())), count: count.data().count };
 }
 
 // Light civility filter. The real protection is reports + moderation; this just catches the obvious.

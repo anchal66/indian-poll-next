@@ -120,6 +120,15 @@ const CreatePoll: React.FC = () => {
   const allPictures = options.length >= 2 && options.every((o) => o.imageUrl && !o.text.trim());
   const err = (m: string) => showMessage(m, 'error');
 
+  // Pre-fill from the home-page composer: /create?type=versus&title=...
+  useEffect(() => {
+    if (!router.isReady) return;
+    const { type: qType, title: qTitle } = router.query;
+    if (typeof qType === 'string' && ['single', 'multiple', 'image', 'versus'].includes(qType)) setType(qType as PollType);
+    if (typeof qTitle === 'string' && qTitle.trim()) setTitle((t) => t || qTitle.trim().slice(0, 140));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [router.isReady]);
+
   // Versus polls are always exactly two options.
   useEffect(() => {
     if (type === 'versus') setOptions((o) => (o.length >= 2 ? o.slice(0, 2) : [...o, newOption()]));
